@@ -1,44 +1,32 @@
-# bend-guard: laws for the bash lexer's variables (round 2, P10; design.md
-# component 2, layer 1). A variable that is set gives back exactly its
-# value; one that is unset or forgotten gives nothing (so a later $NAME is
-# refused); a value joins the word as its own characters, as if written out
-# in quotes; and a text that sets a variable and uses it gives the same
-# tokens as the text with the value written out, for any home folder.
-#
-# Only one sample text is a law: the proof kernel (bend --verdict) evaluates
-# the whole lexer for each sample and runs out of fuel on longer ones. The
-# other samples (heredocs, cd &&, refused forms) are corpus cases in
-# tests/corpus/r2-grammar.jsonl.
+# bend-guard: laws of variables in a shell text. What the lexer does with a whole text
+# is not a law: the test cases in tests/ show it. Proven in PROOF.bend.
 
 import Base
 import ../../core/Types.bend as T
-import ../../core/Path.bend as Path
 import ../../core/Lex.bend as Lex
 
+# A variable that is set has exactly the value that it was set to.
 law var_set_get:
-  for e: List<&2, T.Arg>
+  for +e: List<&2, T.Arg>
   for +n: String
-  for v: String
+  for +v: String
   {Lex.var.get(Lex.var.set(e, n, v), n) == Some{v} : Maybe<&2, String>}
 
+# A variable that is forgotten has no value.
 law var_del_get:
-  for e: List<&2, T.Arg>
+  for +e: List<&2, T.Arg>
   for +n: String
   {Lex.var.get(Lex.var.del(e, n), n) == None{} : Maybe<&2, String>}
 
-# names assigned after && are forgotten when the chain ends
-law var_del_all_get:
-  for ns: List<&2, String>
-  for +e: List<&2, T.Arg>
-  for +n: String
-  {Lex.var.get(Lex.var.del_all(n <> ns, e), n) == None{} : Maybe<&2, String>}
-
-# the value's characters join the word in order and unchanged
+# A value joins the word in progress (which is held in reverse) in order and unchanged.
 law var_ins_value:
-  for v: String
-  for cur: String
-  {Lex.var.ins(Some{v}, cur) == String.append(String.reverse(v), cur) : String}
+  for +v: String
+  for +cur: String
+  {String.reverse(Lex.var.ins(v, cur)) == String.append(String.reverse(cur), v) : String}
 
+# One example of the whole way: D=src; cat "$D/app.ts" gives the same commands as the text
+# with src written out, whatever other variables e there are.
 law subst_quoted:
-  for h: String
-  {Lex.toks(Lex.bash(h, "D=src; cat \"$D/app.ts\"")) == Lex.toks(Lex.bash(h, "cat \"src/app.ts\"")) : Maybe<&2, List<&2, T.Tok>>}
+  for +e: List<&2, T.Arg>
+  for +h: String
+  {Lex.commands(False{}, e, h, "D=src; cat \"$D/app.ts\"") == Lex.commands(False{}, e, h, "D=src; cat \"src/app.ts\"") : Maybe<&2, List<&2, Lex.Cmd>>}

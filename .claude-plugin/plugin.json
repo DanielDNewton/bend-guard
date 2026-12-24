@@ -1,5 +1,9 @@
 {
   "name": "bend-guard",
-  "version": "0.1.0",
-  "description": "Checks every tool call in projects with an approved BEND_RULES.md against Bend 2 rules with machine-checked laws; Clef on OpenRouter can only make answers stricter."
+  "version": "0.2.0",
+  "description": "Write hard rules for Claude in plain English, such as files that nobody may change or branches that nobody may push to. A call that breaks a rule is refused, and a protected file that a program changes is put back",
+  "author": { "name": "DanielDNewton" },
+  "repository": "https://github.com/DanielDNewton/bend-guard",
+  "license": "MIT",
+  "network": { "hosts": [] }
 }

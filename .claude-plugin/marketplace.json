@@ -1,0 +1,12 @@
+{
+  "name": "bend-guard",
+  "description": "The bend-guard plugin for Claude Code",
+  "owner": { "name": "DanielDNewton" },
+  "plugins": [
+    {
+      "name": "bend-guard",
+      "source": "./",
+      "description": "Holds Claude to the rules in your project's BEND_RULES.md, and puts back protected files that a program changes"
+    }
+  ]
+}

@@ -1,1503 +1,469 @@
-// bend-guard: the wiring. Loads the approved policy once at session.start,
-// then checks every tool call with the compiled Bend checker (one node child
-// per check, see checker.ts), asks Clef on a Consult step (clef.ts), adds the
-// rule 4 and 8 asks and the rules 9 and 10 reminder (asks.ts), and logs one
-// line per call. tool.call judges each call once (the engine fires it first);
-// tool.check, inside its next(e), answers ask or deny by its approver. Every
-// guarding hook judges before calling next and has a .catch that refuses. It also serves /bend-guard, the user's own
-// way to approve and switch modes, and to see why calls were judged as they
-// were (see "the /bend-guard command" below). No home or user is fixed in
-// here: see "where things are".
-//
-// Design: bend2_test\docs\design.md, components 8, 10 and 11,
-// and "Failure behaviour". Plan: bend2_test\docs\plan.md,
-// Tasks 4.2 and 4.4. The brief (bend2_test\docs\build-brief.md)
-// wins where they differ: "Simplifications" sets when the mod is active.
+// bend-guard: the wiring. It hands each call to the checker, watches what the call
+// does to the protected files, and blanks what Claude may not read.
 
 import type { Register } from 'claude-code'
 
-import {
-  type AskConfig,
-  type BendCall,
-  type BendClefAnswer,
-  type BendMeaning,
-  type BendVerdict,
-  type PlacesResult,
-  type ProjectEntry,
-  type TurnLedger,
-  LOG_HEADER,
-  approvedRoots,
-  askEntry,
-  fingerprintOk,
-  flattenArgs,
-  logLine,
-  normPath,
-  placesOf,
-  policyEntry,
-  projectFor,
-  redact,
-  toBendCall,
-  verdictName,
-} from './glue'
-import { sha256Hex } from './sha256'
-import { HOST_TIMEOUT_MS, afterClefRequest, checkRequest } from './checker'
-import { CLEF_MODEL, CLEF_SESSION_CAP, CLEF_TIMEOUT_MS, type ClefBudget, askClef } from './clef'
-import { askForRules, askOutcome, newLedger, npmInstallNote, recordCall, stopReason } from './asks'
-import { type SortRules, explain, meaningLines, parseSortRules, ruleSuffix } from './reasons'
+import { type Turn, askFirst, newTurn, record, reminder } from './asks.ts'
+import { actionsOf, bendCall } from './call.ts'
+import { type Desk, OUTDATED, RULES, answer, greeting, offer } from './command.ts'
+import { gitEnv, keepHooks } from './git-env.ts'
+import { type Guard, type Guards, makeGuards, slashes } from './guards.ts'
+import checker from './policy.mjs'
+import { slugOf } from './rules.ts'
+import { cited, inCommits, inIndex, names, once, putBack, reason, report, short, writeLog } from './tell.ts'
+import { type BendMeaning, type Disk, PART, type Rule } from './types.ts'
+import { blank } from './wall.ts'
+import { BEAT, type Change, type Open } from './watch.ts'
 
-const TOAST_MS = 10000
-const SHELL_TOOLS = new Set(['Bash', 'PowerShell', 'Monitor'])
-// Keys tool.call adds beside the tool's own arguments (claude-code.d.ts:
-// ToolCallReserved, AgentLoop, ToolRequestMeta).
-const CALL_META = new Set(['tool', 'tool_use_id', 'agentId', 'consent', 'requestMeta'])
+const DRAFT = 'BEND_RULES.draft.json'
 
-// ------------------------------------------------------------ where things are
-// Backlog round 3, priority 5: no fixed home or user. The home folder comes
-// from USERPROFILE, the plugin's folder from $.plugin.root, and everything else
-// from them: the state folder <home>\.claude\bend-guard, and the tools (the
-// approve tool the Bend policy names) under <home>\.claude\local-plugins\
-// bend-guard. Claude Code may load the hooks from its plugin cache, a copy it
-// makes of that folder (<home>\.claude\plugins\cache\<marketplace>\bend-guard\
-// <version>), so that place is accepted too; the tools still run from the
-// local-plugins folder. Anything else is the broken state wherever bend-guard
-// is meant to guard (load below). There is no fallback to any fixed path.
+// These change no file by themselves; the calls of an agent come one by one.
+const QUIET = /^(Read|Grep|Glob|LS|WebFetch|WebSearch|ToolSearch|TodoWrite|Task\w*|Agent|Workflow|Skill|AskUserQuestion|SendMessage|ListAgents|StructuredOutput|EnterPlanMode|ExitPlanMode|BashOutput|KillShell|Cron\w*|PushNotification)$/
 
-async function resolvePlaces($: any): Promise<PlacesResult> {
-  let h: unknown
-  let r: unknown
-  try {
-    h = await $.env.get('USERPROFILE')
-  } catch {
-    h = undefined
-  }
-  try {
-    r = $.plugin.root // the engine allows only this spelling
-  } catch {
-    r = undefined
-  }
-  return placesOf(h, r)
-}
+// Longer than this, a command is not read before it runs. It is watched like any other.
+const READABLE = 100_000
 
-let places: PlacesResult | null = null // set by every load; a command before any load resolves it itself
+// ---------------------------------------------------------------- the session
 
-async function placesNow($: any): Promise<PlacesResult> {
-  if (!places) places = await resolvePlaces($)
-  return places
-}
+type Watched = { guard: Guard; open: Open }[]
 
-// The paths that hang off the state folder. Only called where places are ok.
-function stateDir(): string {
-  if (!places || !places.ok) throw new Error('bend-guard: its folders are not known')
-  return places.p.state
-}
-const approvedPath = () => `${stateDir()}\\approved.json`
-const keyPath = () => `${stateDir()}\\openrouter.key`
+let guards: Guards | undefined
+let own = '' // bend-guard's folder
+let id = ''
+let isWindows = false
+let root = '' // where the session works
+let turn: Turn = newTurn()
+let isBeating = false
+// Calls that go on in the background, by the id of the call.
+const running = new Map<string, { task: string; what: string; watched: Watched }>()
+// Calls that the user has stopped. Within such a call nothing can be read any more, so
+// what it has done is looked at as soon as it has ended.
+const stopped: { what: string; watched: Watched }[] = []
+const late: string[] = [] // what Claude hears at the next prompt
 
-// The fix named in every refusal.
-function fixText(): string {
-  if (places && !places.ok) return 'Install bend-guard as its README says ("Install on another PC"), or turn the plugin off.'
-  return places && places.ok ? `To fix: type /bend-guard approve, or check ${places.p.state}\\approved.json.` : 'To fix: type /bend-guard approve.'
-}
+// Of a file it copies the content and the times, not the rights.
+const ROBOCOPY = '/COPY:DT /XJ /R:0 /W:0 /MT /NFL /NDL /NJH /NJS /NP'.split(' ')
 
-// ------------------------------------------------------------ module state
-// Reset at session.start; a hot reload empties it and the first hook reloads.
-// After /bend-guard changes what is approved, started is false again and the
-// first hook reloads too (ensureStarted).
-
-type State =
-  | { kind: 'inactive' }
-  | { kind: 'broken'; why: string }
-  | {
-      kind: 'active'
-      policyText: string // the exact text that was hashed; never re-read
-      logOnly: boolean
-      project: ProjectEntry
-      ask: { root: string; ask: AskConfig } | null
-      zones: string[]
-      sort: SortRules | null // the approved sort.json's rule lines, for reasons that name their line
+const diskOf = ($: any): Disk => ({
+  read: path => $.fs.read(path).then((t: unknown) => (typeof t === 'string' ? t : undefined), () => undefined),
+  bytes: (path, from = 0) => $.fs.read(path, { as: 'bytes', offset: from, length: PART }).then((b: any) => b?.base64, () => undefined),
+  list: folder => $.fs.list(folder).catch(() => undefined),
+  stat: path => $.fs.stat(path).catch(() => undefined),
+  real: path => $.fs.stat(path, { resolve: true }).then((s: any) => s.realPath && slashes(s.realPath), () => undefined),
+  write: async (path, text, ifVersion) => (await $.fs.write(path, text, ...(ifVersion === undefined ? [] : [{ ifVersion }])))?.isSet !== false,
+  copy: (from, to) => $.fs.copy(from, to),
+  clone: async (from, to) => {
+    // Without the rights of the originals, in which some could not be removed again.
+    const how = isWindows ? ['robocopy', ...[from, to].map(p => p.replace(/\//g, '\\')), '/E', ...ROBOCOPY] : ['sh', '-c', 'mkdir -p "$3" && cp -RHp "$1" "$2"; chmod -R u+rwX,go= "$2"', 'sh', from, to, to.slice(0, to.lastIndexOf('/'))]
+    await $.process.run(how, { timeoutMs: 120_000 })
+  },
+  clear: async folder => {
+    // In a variable, because a % or & in it would mean something on the command line.
+    const how = isWindows ? ['cmd', '/d', '/v:on', '/c', 'rd /s /q !FOLDER!'] : ['rm', '-rf', '--', folder]
+    await $.process.run(how, { timeoutMs: 120_000, ...(isWindows ? { env: { FOLDER: `"${folder.replace(/\//g, '\\')}"` } } : {}) })
+  },
+  // To start a program takes about 70 ms on Windows, and 3 elsewhere.
+  few: isWindows ? 15 : 2,
+  inBulk: async (how, folders) => {
+    const runs = folders.flatMap(({ from, to, names }) => (isWindows ? inBulkOnWindows($, how, from, to, names) : inParts(names).map(some => () => $.process.run(['sh', '-c', IN_BULK[how], 'sh', from, to, ...some], { timeoutMs: 120_000 }))))
+    await Promise.all(Array.from({ length: 8 }, async () => {
+      for (let run = runs.shift(); run; run = runs.shift()) await run().catch(() => undefined)
+    }))
+  },
+  move: async (from, to) => {
+    await $.fs.rename(from, to).catch(async (e: unknown) => {
+      // Not from one volume to another in one step.
+      if (!/EXDEV/.test(String((e as Error)?.message))) throw e
+      await $.fs.remove(to).catch(() => undefined)
+      await $.fs.copy(from, to)
+      await $.fs.remove(from)
+    })
+  },
+  remove: path => $.fs.remove(path),
+  linksIn: async paths => {
+    const found = new Map<string, string>()
+    for (const some of isWindows ? [] : inParts(paths)) {
+      const { stdout } = await $.process.run(['sh', '-c', 'for f do readlink "$f" || echo; done', 'sh', ...some]).catch(() => ({ stdout: '' }))
+      String(stdout).split('\n').forEach((text, i) => some[i] && text && found.set(some[i]!, text))
     }
+    return found
+  },
+  makeLink: async (text, path) => {
+    const r = isWindows || !text ? undefined : await $.process.run(['ln', '-s', '--', text, path])
+    if (r?.exitCode !== 0) throw new Error('it was a link, and bend-guard cannot make one here')
+  },
+  modes: async paths => {
+    const found = new Map<string, string>()
+    for (const some of isWindows ? [] : inParts(paths)) {
+      // The `stat` of GNU, or else that of macOS and BSD.
+      // A name can have line breaks in it, but none of these paths has two slashes.
+      for (const format of [['-c', '%a %n//'], ['-f', '%Lp %N//']]) {
+        const { stdout } = await $.process.run(['stat', ...format, ...some]).catch(() => ({ stdout: '' }))
+        for (const m of String(stdout).matchAll(/^([0-7]+) (.+?)\/\/$/gms)) found.set(m[2]!, m[1]!)
+        if (stdout) break
+      }
+    }
+    return found
+  },
+  chmod: async modes => {
+    for (const mode of isWindows ? [] : new Set(modes.values())) for (const some of inParts([...modes.keys()].filter(p => modes.get(p) === mode))) await $.process.run(['chmod', mode, ...some])
+  },
+})
+// A command line has room for so many paths.
+const inParts = (paths: readonly string[], size = 1000): string[][] => Array.from({ length: Math.ceil(paths.length / size) }, (_, i) => paths.slice(i * size, (i + 1) * size))
 
-// The engine fires tool.call first and tool.check inside its next(e), with the
-// same tool_use_id (claude-code.d.ts 'tool.check'; live run 3467a4). tool.call
-// judges the call once, both ways (someone can answer / nobody can), and keeps
-// the judgment here for tool.check, which picks one by the approver it is given.
-type PendingCall = {
-  key: string // tool, flattened input and cwds the judgment was made for
-  judgment: Judgment
+// With the folder, the other folder and the names. A copy has the rights that $.fs.copy gives.
+const TO_FOLDER = 'umask 077; cd "$1" && mkdir -p "$2" && to=$2 && shift 2 &&'
+const IN_BULK = {
+  copy: `${TO_FOLDER} { cp -p -- "$@" "$to/"; cd "$to" && chmod -- u=rw,go= "$@"; }`,
+  move: `${TO_FOLDER} mv -f -- "$@" "$to/"`, // over a link, not through it
+  take: `${TO_FOLDER} mv -f -- "$@" "$to/"`,
+}
+function inBulkOnWindows($: any, how: 'copy' | 'move' | 'take', from: string, to: string, names: readonly string[]): (() => Promise<unknown>)[] {
+  const [source, target] = [from, to].map(p => p.replace(/\//g, '\\')) as [string, string]
+  if (how !== 'move') {
+    // robocopy takes a name with a dash in front for an option. A command line has room for
+    // 32,767 characters.
+    const those = names.filter(n => !n.startsWith('-'))
+    return inParts(those, Math.floor(24_000 / Math.max(...those.map(n => n.length + 3)))).map(some => () => $.process.run(['robocopy', source, target, ...some, ...ROBOCOPY, ...(how === 'take' ? ['/MOV'] : [])], { timeoutMs: 120_000 }))
+  }
+  // robocopy moves a file in two steps, so that others could read half of it. The `move` of
+  // cmd takes no list of names: it is for a folder that holds nothing else. The paths stand
+  // in variables, because a % or & in them would mean something on the command line.
+  return [async () => {
+    const all = new Set(names)
+    if ((await $.fs.list(from)).every((e: any) => all.has(e.name))) await $.process.run(['cmd', '/d', '/v:on', '/c', 'mkdir !TARGET! 2>nul & move /y !SOURCE! !TARGET!'], { timeoutMs: 120_000, env: { SOURCE: `"${source}\\*"`, TARGET: `"${target}\\"` } })
+  }]
 }
 
-let state: State = { kind: 'inactive' }
-let started = false
-let home = ''
-let root = ''
-let sessionCwd = ''
-let sessionId = ''
-let interactive = false
-let clefKey: string | undefined // never logged, returned or passed to the host
-let clefCache = new Map<string, BendClefAnswer>()
-let creditToastShown = false
-// Clef calls sent in this session, and the cap (priority 3 C). Kept across a
-// reload after /bend-guard; a new session starts at 0.
-let clefBudget: ClefBudget = { sent: 0, cap: CLEF_SESSION_CAP }
-let capToastShown = false
-let cwdMap = new Map<string, string[]>() // agentId or 'main' -> possible shell folders (all shell tools)
-// By tool_use_id, for calls between bend-guard's tool.call and its end. All
-// are cleared in tool.call's finally.
-let pendingCalls = new Map<string, PendingCall>()
-let seenAtCheck = new Set<string>() // bend-guard's tool.check answered this call
-let askedAtCheck = new Set<string>() // ... and answered ask
-let refusedAtCheck = new Set<string>() // ... and answered deny, or what it called beneath did
-let judgedAtCheck = new Map<string, Judgment>() // a judgment tool.check made itself (input not what tool.call saw)
-let ledger: TurnLedger = newLedger()
-let logChain: Promise<void> = Promise.resolve()
-let logTexts = new Map<string, string>() // log file path -> what this copy wrote there
-let sessionSeen = false // session.start ran in this copy of the module: its cwd and isInteractive stand
-let loading: Promise<void> | null = null // a lazy load in progress; every hook waits for it
-
-// The loaded policy and what goes with it.
-function resetPolicy(): void {
-  state = { kind: 'inactive' }
-  started = false
-  clefKey = undefined
-  clefCache = new Map()
-  creditToastShown = false
+async function begin($: any): Promise<Guards> {
+  isWindows = (await $.session.info().catch(() => undefined))?.platform === 'windows'
+  const home = slashes(String((isWindows ? await $.env.get('USERPROFILE') : await $.env.get('HOME')) ?? ''))
+  const config = await $.env.get('CLAUDE_CONFIG_DIR')
+  own = `${config ? slashes(String(config)) : `${home}/.claude`}/bend-guard`
+  // Two windows can go on with the same conversation.
+  id = `${String((await $.session.id().catch(() => '')) || 'session').slice(0, 8)}-${(await $.clock.now()).toString(36)}`
+  return makeGuards({
+    disk: diskOf($),
+    steps: checker['Repair.steps'],
+    own,
+    home,
+    isWindows,
+    id,
+    now: () => $.clock.now(),
+    // merge-tree ends with 1 when it finds a conflict.
+    git: (folder, args, more) => $.process.run(['git', '-C', folder, ...args], { timeoutMs: 20_000, ...more }).then((r: any) => {
+      if (r.isStdoutTruncated) throw new Error('more than Claude Code hands over')
+      return r.exitCode === 0 || (r.exitCode === 1 && args.includes('merge-tree')) ? String(r.stdout) : undefined
+    }),
+  })
 }
 
-function resetState(): void {
-  resetPolicy()
-  clefBudget = { sent: 0, cap: CLEF_SESSION_CAP }
-  capToastShown = false
-  cwdMap = new Map()
-  pendingCalls = new Map()
-  seenAtCheck = new Set()
-  askedAtCheck = new Set()
-  refusedAtCheck = new Set()
-  judgedAtCheck = new Map()
-  ledger = newLedger()
-  recent = []
+// The guards of the session, where it works.
+async function guardsHere($: any): Promise<Guard[]> {
+  guards ??= await begin($)
+  root = slashes(String((await $.session.root()) ?? ''))
+  const here = await guards.at([root])
+  await setGitEnv($, here)
+  if (guards.fault()) once($, `${guards.fault()}`)
+  return here
+}
+// And those of a call: where it works (an agent can have a worktree of its own), and
+// where the file is that it names.
+async function guardsOf($: any, input: Record<string, unknown> = {}): Promise<Guard[]> {
+  const here = await guardsHere($)
+  const file = slashes(String(input.file_path ?? input.notebook_path ?? input.path ?? ''))
+  const there = await guards!.at([root, await cwdOf($), ...(/^(\/|[A-Za-z]:\/)/.test(file) ? [file.slice(0, file.lastIndexOf('/'))] : [])], typeof input.command === 'string' ? input.command : '')
+  return [...new Set([...here, ...there])]
+}
+const cwdOf = async ($: any): Promise<string> => slashes(String((await $.session.cwd().catch(() => undefined)) ?? root))
+
+// -------------------------------------------------------------- pushes by git
+
+let lastEnv: string | undefined
+// Where git takes its hooks from, while a push rule is in force. Each session has a folder
+// of its own: before git 2.54, a program that installs hooks writes there.
+let hooks: { folder: string; version: string } | undefined
+
+async function setGitEnv($: any, here: readonly Guard[]): Promise<void> {
+  const isPush = (r: Rule): boolean => r.kind === 'NoPushTo' || r.kind === 'NoForcePush'
+  const those = here.filter(g => g.isOn && g.rules.some(isPush))
+  const rules = those.flatMap(g => g.rules.filter(isPush))
+  const outer = those.at(-1)?.project.root ?? ''
+  const key = JSON.stringify([outer, rules])
+  if (key === lastEnv) return
+  lastEnv = key
+  if (rules.length > 0) {
+    const version = await $.process.run(['git', '--version']).then((r: any) => String(r.stdout), () => '')
+    hooks = { folder: `${own}/git-hooks/${id}`, version }
+    await keepGitHooks($, true).catch(e => once($, `The hooks for git could not be made, so a push that a program starts is not checked: ${reason(e)}`))
+    const env = gitEnv({ GIT_CONFIG_PARAMETERS: await $.env.get('GIT_CONFIG_PARAMETERS') }, hooks.folder, outer, rules, version)
+    // Each name has to be spelled here: Claude Code gives a plugin no other.
+    await $.env.set('GIT_CONFIG_PARAMETERS', env.GIT_CONFIG_PARAMETERS)
+    await $.env.set('BEND_GUARD_NO_PUSH', env.BEND_GUARD_NO_PUSH)
+    await $.env.set('BEND_GUARD_NO_FORCE', env.BEND_GUARD_NO_FORCE)
+    await $.env.set('BEND_GUARD_ROOT', env.BEND_GUARD_ROOT)
+  } else if ((await $.env.get('BEND_GUARD_ROOT')) !== undefined) {
+    // The hook stays where it is and is told to refuse nothing.
+    await $.env.set('BEND_GUARD_NO_PUSH', '')
+    await $.env.set('BEND_GUARD_NO_FORCE', '')
+  }
 }
 
-// ------------------------------------------------------------------ helpers
+// True: a program had put hooks of its own there.
+async function keepGitHooks($: any, isFirst = false): Promise<boolean> {
+  if (!hooks) return false
+  const isChanged = await keepHooks(diskOf($), slashes(String($.plugin.root)), hooks.folder, hooks.version)
+  // git skips a hook that may not be run, and a copy of the plugin can lose that bit.
+  if (!isWindows && (isFirst || isChanged)) await $.process.run(['chmod', '-R', 'a+rx', hooks.folder]).catch(() => undefined)
+  return isChanged
+}
 
-async function readText($: any, path: string): Promise<string | undefined> {
+// -------------------------------------------------------- one call, one guard
+
+const META = new Set(['tool', 'tool_use_id', 'agentId', 'consent', 'requestMeta'])
+const inputOf = (e: any): Record<string, unknown> => Object.fromEntries(Object.entries(e).filter(([k]) => !META.has(k)))
+const nameOf = (tool: string, input: Record<string, unknown>): string => (typeof input.command === 'string' ? `"${short(input.command)}"` : tool)
+
+function meaningOf(g: Guard, tool: string, input: Record<string, unknown>, cwd: string): BendMeaning {
   try {
-    const t = await $.fs.read(path)
-    return typeof t === 'string' ? t : undefined
+    return checker['Policy.meaning'](bendCall(tool, input, { ...g.around, cwd }))
+  } catch {
+    return { $: 'Unknown', why: '', known: { $: 'Nil' } }
+  }
+}
+const changesFiles = (m: BendMeaning): boolean => actionsOf(m).some(a => /^(Write|WriteTree|Delete|DeleteTree|MoveFrom|MakeDir)$/.test(a.$))
+
+// What the checker says to a call that it can read. One that it cannot is watched.
+function refusal(g: Guard, tool: string, input: Record<string, unknown>, cwd: string): string | undefined {
+  if (typeof input.command === 'string' && input.command.length > READABLE) return undefined
+  try {
+    const v = checker['Policy.decide'](bendCall(tool, input, { ...g.around, cwd }))
+    return v.$ === 'Deny' ? v.reason : undefined
   } catch {
     return undefined
   }
 }
 
-async function existsSafe($: any, path: string): Promise<boolean> {
+const log = async ($: any, g: Guard, what: string, text: string): Promise<void> => writeLog(diskOf($), own, id, await $.clock.now(), g, what, text)
+const said = (changes: readonly Change[]): string => changes.map(c => `${c.path} ${c.what}${c.failed ? ' FAILED' : ''}`).join(', ')
+
+async function tell($: any, g: Guard, changes: readonly Change[], what: string, open?: Open): Promise<void> {
+  $.ui.log(putBack(changes, what, open))
+  await log($, g, 'put back', `${what}: ${said(changes)}`)
+}
+
+// The look before a call.
+async function open($: any, g: Guard, signal?: AbortSignal): Promise<Watched> {
   try {
-    return (await $.fs.exists(path)) === true
-  } catch {
-    return false
-  }
-}
-
-// 'yes', 'no', or 'unknown' when $.fs.exists itself failed: a failed check is
-// never taken as "the file is not there" where that would turn guarding off
-// (review R1-06).
-async function existsCheck($: any, path: string): Promise<'yes' | 'no' | 'unknown'> {
-  try {
-    return (await $.fs.exists(path)) === true ? 'yes' : 'no'
-  } catch {
-    return 'unknown'
-  }
-}
-
-function toast($: any, text: string, timeoutMs = TOAST_MS): void {
-  try {
-    $.ui.toast(text, { timeoutMs })
-  } catch {
-    // A notice that cannot be shown changes nothing.
-  }
-}
-
-// "c:/users/x" -> "C:\users\x"
-function winPath(p: string): string {
-  const s = String(p).replace(/\//g, '\\')
-  return s.replace(/^([a-z]):/, (_m: string, d: string) => d.toUpperCase() + ':')
-}
-
-// The folder and each parent up to the drive root.
-function ancestors(dir: string): string[] {
-  const parts = winPath(dir).replace(/\\+$/, '').split('\\').filter((x, i) => i === 0 || x.length > 0)
-  const out: string[] = []
-  for (let i = parts.length; i >= 1 && out.length < 64; i--) out.push(i === 1 ? parts[0] + '\\' : parts.slice(0, i).join('\\'))
-  return out
-}
-
-// Folders here and above that hold a BEND_RULES.md. Where the exists check
-// fails, a file that can be read counts as there (review R1-06).
-async function rulesMdFolders($: any, dir: string): Promise<string[]> {
-  const out: string[] = []
-  for (const d of ancestors(dir)) {
-    const p = `${d.replace(/\\$/, '')}\\BEND_RULES.md`
-    const ex = await existsCheck($, p)
-    if (ex === 'yes' || (ex === 'unknown' && (await readText($, p)) !== undefined)) out.push(d)
-  }
-  return out
-}
-
-// NoChange / NoReadOrChange rule paths of a project, from its approved
-// sort.json, as "specs/" etc. Any shape is walked; [] gives Clef the
-// generic wording.
-function zonesFrom(sortText: string | undefined): string[] {
-  if (!sortText) return []
-  let v: unknown
-  try {
-    v = JSON.parse(sortText)
-  } catch {
-    return []
-  }
-  const out = new Set<string>()
-  const walk = (x: unknown, depth: number): void => {
-    if (depth > 8 || !x || typeof x !== 'object') return
-    if (Array.isArray(x)) {
-      for (const y of x) walk(y, depth + 1)
-      return
-    }
-    const o = x as Record<string, unknown>
-    if ((o.kind === 'NoChange' || o.kind === 'NoReadOrChange') && typeof o.rel === 'string' && /^[A-Za-z0-9._/-]+$/.test(o.rel))
-      out.add(o.rel.replace(/\/+$/, '') + '/')
-    for (const y of Object.values(o)) walk(y, depth + 1)
-  }
-  walk(v, 0)
-  return [...out].slice(0, 32)
-}
-
-function policyMjsPath(dir: string): string | null {
-  const d = String(dir).replace(/\//g, '\\').replace(/\\+$/, '')
-  if (d.split('\\').some(s => s === '..')) return null
-  return /^[a-zA-Z]:\\/.test(d) ? `${d}\\policy.mjs` : `${stateDir()}\\${d.replace(/^\\+/, '')}\\policy.mjs`
-}
-
-async function nowMs($: any): Promise<number> {
-  try {
-    const t = await $.clock.now()
-    if (typeof t === 'number' && Number.isFinite(t)) return t
-  } catch {
-    // fall through
-  }
-  return Date.now()
-}
-
-function since(t0: number): number {
-  try {
-    return performance.now() - t0
-  } catch {
-    return 0
-  }
-}
-
-async function currentCwd($: any): Promise<string> {
-  try {
-    const c = await $.session.cwd()
-    return typeof c === 'string' && c ? c : sessionCwd
-  } catch {
-    return sessionCwd
-  }
-}
-
-// One list of possible shell folders per agent (or 'main'), shared by Bash,
-// PowerShell and Monitor: in Claude Code they all read and move the same
-// session folder, so a cd in one moves the others (review R1-01).
-function cwdKey(agentId: string | undefined): string {
-  return agentId ?? 'main'
-}
-
-// The folders a call may run in. For a shell tool: the tracked list, widened
-// with the live session folder ($.session.cwd()), which only ever adds a
-// folder. A forgotten folder ([]: any folder) stays forgotten, since adding
-// one would narrow it.
-async function cwdsFor($: any, agentId: string | undefined, tool: string): Promise<string[]> {
-  const cwd = await currentCwd($)
-  if (!SHELL_TOOLS.has(tool)) return [cwd]
-  const tracked = cwdMap.get(cwdKey(agentId))
-  if (!tracked) return [cwd]
-  if (tracked.length === 0) return []
-  return tracked.some(x => normPath(x) === normPath(cwd)) ? tracked : [...tracked, cwd]
-}
-
-function inputKey(tool: string, input: Record<string, unknown>, cwds: string[]): string {
-  return JSON.stringify([tool, flattenArgs(input), cwds])
-}
-
-function callArgs(e: any): Record<string, unknown> {
-  const out: Record<string, unknown> = {}
-  for (const k of Object.keys(e ?? {})) if (!CALL_META.has(k)) out[k] = e[k]
-  return out
-}
-
-function commandText(tool: string, input: Record<string, unknown>): string {
-  const pick = (k: string) => (typeof input[k] === 'string' ? (input[k] as string) : undefined)
-  const c = pick('command') ?? pick('file_path') ?? pick('notebook_path') ?? pick('path') ?? pick('url') ?? pick('pattern')
-  if (c !== undefined) return c.slice(0, 2000)
-  try {
-    return JSON.stringify(input).slice(0, 500)
-  } catch {
-    return tool
-  }
-}
-
-const RANK: Record<string, number> = { Allow: 0, Ask: 1, Deny: 2 }
-function stricter(a: BendVerdict, b: BendVerdict): BendVerdict {
-  return (RANK[b.$] ?? 2) > (RANK[a.$] ?? 2) ? b : a
-}
-
-// ---------------------------------------------------------------- the log
-
-function utcStamp(t: number): { day: string; time: string } {
-  const iso = new Date(t).toISOString()
-  return { day: iso.slice(0, 10), time: iso }
-}
-
-type LogEntry = {
-  agentId: string | undefined
-  who?: string // who could be asked, as the check saw it
-  tool: string
-  verdict: BendVerdict
-  enforce: BendVerdict
-  clefAsked: boolean
-  clefAnswer: string
-  latencyMs: number
-  cacheHit: boolean
-  command: string
-}
-
-// The reason a log line and /bend-guard why carry: the verdict's reason (or,
-// for a log-only Allow, the enforce verdict's), with its rule line (priority 12 D).
-function entryReason(x: LogEntry): string {
-  const bendReason = String((x.verdict.$ !== 'Allow' ? (x.verdict as any).reason : x.enforce.$ !== 'Allow' ? (x.enforce as any).reason : '') ?? '')
-  return bendReason + ruleSuffix(bendReason, state.kind === 'active' ? state.sort : null)
-}
-
-function entryAgent(x: LogEntry): string {
-  return (x.agentId ?? 'main') + (x.who ? ` (${x.who})` : '')
-}
-
-// The state log of this session for a UTC day.
-function logPathFor(day: string): string {
-  return `${stateDir()}\\log\\${day}.${logSessionTag()}.tsv`
-}
-
-async function appendLog($: any, x: LogEntry): Promise<void> {
-  const { day, time } = utcStamp(await nowMs($))
-  const reason = entryReason(x)
-  const line = logLine({
-    time,
-    session: sessionId,
-    agent: entryAgent(x),
-    tool: x.tool,
-    verdict: verdictName(x.verdict),
-    enforceVerdict: verdictName(x.enforce),
-    reason,
-    clefAsked: x.clefAsked,
-    clefAnswer: x.clefAnswer,
-    latencyMs: x.latencyMs,
-    cacheHit: x.cacheHit,
-    command: x.command,
-  })
-  // One file per session and UTC day: $.fs has no append, so a shared file
-  // would be read, changed and written back, and two sessions could drop each
-  // other's lines. This copy of the module keeps its file's text and writes it
-  // whole; only its first write reads the file (it may exist after a hot reload).
-  const path = logPathFor(day)
-  let text = logTexts.get(path)
-  if (text === undefined) {
-    const prev = await readText($, path)
-    text = prev === undefined || prev === '' ? LOG_HEADER : prev
-  }
-  text += line
-  logTexts.set(path, text)
-  await $.fs.write(path, text)
-}
-
-// The first 8 letters or digits of the session id, or 'nosession'.
-function logSessionTag(): string {
-  const t = String(sessionId ?? '').replace(/[^A-Za-z0-9]/g, '').slice(0, 8)
-  return t || 'nosession'
-}
-
-// Serialised so parallel hooks do not drop each other's lines; never throws.
-// Each logged call is also kept, masked, for /bend-guard why.
-function writeLog($: any, x: LogEntry): Promise<void> {
-  try {
-    remember({
-      agent: entryAgent(x),
-      tool: x.tool,
-      verdict: verdictName(x.verdict),
-      enforce: verdictName(x.enforce),
-      reason: redact(entryReason(x)),
-      command: redact(x.command),
-    })
-  } catch {
-    // The record is for display; it never changes a verdict or the log.
-  }
-  logChain = logChain.then(() => appendLog($, x)).catch(() => undefined)
-  return logChain
-}
-
-// ------------------------------------------------- what /bend-guard why shows
-// The last calls checked in this session, newest last, masked like the log.
-// Reset with the session; after a hot reload it is empty and /bend-guard why
-// reads this session's log file instead.
-
-type Seen = { agent: string; tool: string; verdict: string; enforce: string; reason: string; command: string }
-const RECENT_MAX = 20
-let recent: Seen[] = []
-
-function remember(s: Seen): void {
-  recent.push(s)
-  if (recent.length > RECENT_MAX) recent.splice(0, recent.length - RECENT_MAX)
-}
-
-// The log's own escapes (glue.ts esc), undone.
-function unesc(s: string): string {
-  return s.replace(/\\(\\|t|r|n)/g, (_m: string, c: string) => (c === 't' ? '\t' : c === 'r' ? '\r' : c === 'n' ? '\n' : '\\'))
-}
-
-// This session's calls from its log file of today (UTC), when the module was
-// reloaded and its record is empty. Never throws.
-async function recentFromLog($: any): Promise<Seen[]> {
-  try {
-    const path = logPathFor(utcStamp(await nowMs($)).day)
-    const text = logTexts.get(path) ?? (await readText($, path)) ?? ''
-    const out: Seen[] = []
-    for (const line of text.split('\n')) {
-      const f = line.split('\t')
-      if (f.length < 12 || f[0] === 'time') continue
-      out.push({ agent: unesc(f[2]!), tool: unesc(f[3]!), verdict: f[4]!, enforce: f[5]!, reason: unesc(f[6]!), command: unesc(f[11]!) })
-    }
-    return out.slice(-RECENT_MAX)
-  } catch {
+    const o = await g.watch.before(() => signal?.aborted === true)
+    if (o.uncovered.length > 0) once($, `No copy could be made of ${names(o.uncovered)}, so it would not be put back.`)
+    const edits = o.learned.filter(p => p !== RULES)
+    if (edits.length > 0) once($, `${names(edits)} changed since the last command. It is taken for your own edit.`)
+    if (edits.length < o.learned.length) once($, OUTDATED)
+    if (o.repaired.length > 0) await tell($, g, o.repaired, 'an earlier command')
+    return [{ guard: g, open: o }]
+  } catch (e) {
+    if (!signal?.aborted) once($, `The protected files could not be looked at, so what this command does to them is not put back now: ${reason(e)}`)
     return []
   }
 }
 
-// ------------------------------------------------------------- loading
-
-// keepSession: a reload after /bend-guard changed what is approved. What the
-// session saw so far (the shell's possible folders, the calls in flight, the
-// turn's ledger) stays true, so only the policy is reloaded.
-//
-// Review R1-02: no hook ever sees a half-loaded state. Everything is worked
-// out in local values first (the old state keeps guarding meanwhile), then
-// put in place in one synchronous step at the end; started becomes true only
-// there. Every load runs through the `loading` gate (runLoad), which every
-// hook waits for. If the load throws, nothing is put in place and the hook
-// waiting for it refuses.
-async function load($: any, cwd: string, isInteractive: boolean, notices: boolean, keepSession = false): Promise<void> {
-  places = await resolvePlaces($) // folders only; the same for every load of this install
-  const pl = places
-  const newHome = pl.ok ? pl.p.home : ''
-  const newCwd = cwd || newHome
-  let newRoot: string
-  try {
-    const r = await $.session.root()
-    newRoot = typeof r === 'string' && r ? r : newCwd
-  } catch {
-    newRoot = newCwd
-  }
-  let newId: string
-  try {
-    const id = await $.session.id()
-    newId = typeof id === 'string' ? id : ''
-  } catch {
-    newId = ''
-  }
-  const found = await decide($, pl, newCwd, newRoot)
-
-  // The one step that changes what hooks see.
-  if (keepSession) resetPolicy()
-  else resetState()
-  home = newHome
-  sessionCwd = newCwd
-  interactive = isInteractive === true
-  root = newRoot
-  sessionId = newId
-  clefKey = found.clefKey
-  state = found.state
-  started = true
-  if (notices && found.say.length) toast($, found.say.join('\n'))
-}
-
-type Decided = { state: State; clefKey: string | undefined; say: string[] }
-
-// What the session is: inactive, broken or active, with its notices. Changes
-// no module state except reading `places` (fixText, stateDir).
-async function decide($: any, pl: PlacesResult, sessionCwd: string, root: string): Promise<Decided> {
-  const say: string[] = []
-  const rulesHere = await rulesMdFolders($, sessionCwd)
-
-  if (!pl.ok) {
-    // Installed somewhere bend-guard cannot vouch for: refuse wherever it is
-    // meant to guard (a BEND_RULES.md here or above, or a project approved in
-    // the state folder USERPROFILE names), and stay out of the way elsewhere.
-    let approvedHere = false
-    if (pl.state) {
-      const t = await readText($, `${pl.state}\\approved.json`)
-      approvedHere = t !== undefined && (projectFor(t, sessionCwd) ?? projectFor(t, root)) !== null
-    }
-    if (rulesHere.length > 0 || approvedHere) {
-      const why = `it is not installed correctly: ${pl.why}`
-      say.push(`bend-guard: refusing every tool call here: ${why}. ${fixText()}`)
-      return { state: { kind: 'broken', why }, clefKey: undefined, say }
-    }
-    return { state: { kind: 'inactive' }, clefKey: undefined, say }
-  }
-
-  // approved.json: absent only when $.fs.exists says so. An exists check that
-  // fails is not "absent" (review R1-06): the file is read, and a read that
-  // fails counts as unreadable.
-  const APPROVED = approvedPath()
-  let approvedText: string | undefined
-  let malformed = false
-  if ((await existsCheck($, APPROVED)) !== 'no') {
-    approvedText = await readText($, APPROVED)
-    if (approvedText === undefined) malformed = true
-    else {
-      try {
-        const o = JSON.parse(approvedText)
-        malformed = !o || typeof o !== 'object' || Array.isArray(o) || o.version !== 2
-      } catch {
-        malformed = true
-      }
-    }
-  }
-
-  if (malformed) {
-    // Brief "Simplifications": deny everything only where BEND_RULES.md says
-    // this folder is meant to be guarded.
-    if (rulesHere.length > 0) {
-      const why = approvedText === undefined ? 'approved.json cannot be read' : 'approved.json is not valid (version 2 expected)'
-      say.push(`bend-guard: refusing every tool call here: ${why}. ${fixText()}`)
-      return { state: { kind: 'broken', why }, clefKey: undefined, say }
-    }
-    return { state: { kind: 'inactive' }, clefKey: undefined, say }
-  }
-
-  const project = approvedText === undefined ? null : (projectFor(approvedText, sessionCwd) ?? projectFor(approvedText, root))
-  const roots = approvedText === undefined ? [] : approvedRoots(approvedText)
-  const unapproved = rulesHere.find(d => !roots.includes(normPath(d)))
-  if (unapproved) say.push(`bend-guard: ${winPath(unapproved).replace(/\\$/, '')}\\BEND_RULES.md is not approved, so it is not enforced. Run /bend-guard:compile, then type /bend-guard approve.`)
-
-  if (!project || approvedText === undefined) return { state: { kind: 'inactive' }, clefKey: undefined, say }
-
-  // From here the session is in an approved project: any failure refuses.
-  const fail = (why: string): Decided => {
-    say.unshift(`bend-guard: refusing every tool call in ${winPath(project.root)}: ${why}. ${fixText()}`)
-    return { state: { kind: 'broken', why }, clefKey: undefined, say }
-  }
-  try {
-    const entry = policyEntry(approvedText)
-    const mjsPath = entry ? policyMjsPath(entry.dir) : null
-    if (!entry) return fail('approved.json has no valid policy entry')
-    if (!mjsPath) return fail('the policy folder in approved.json is not allowed')
-    const text = await readText($, mjsPath)
-    if (text === undefined || text === '') return fail(`cannot read ${mjsPath}`)
-    if (!fingerprintOk(entry, await sha256Hex(text))) return fail('policy.mjs does not match its fingerprint in approved.json')
-    const sortText = await readText($, `${stateDir()}\\live\\projects\\${project.slug}\\sort.json`)
-    const key = (await readText($, keyPath()))?.trim()
-    const clefKey = key ? key : undefined
-    const active: State = {
-      kind: 'active',
-      policyText: text,
-      logOnly: entry.logOnly,
-      project,
-      ask: askEntry(approvedText, sessionCwd) ?? askEntry(approvedText, root),
-      zones: zonesFrom(sortText),
-      sort: parseSortRules(sortText, project.root),
-    }
-    say.unshift(
-      `bend-guard: guarding ${winPath(project.root)}` +
-        (entry.logOnly ? ' in log-only mode (project rules are logged, not enforced; self-protection is enforced).' : ' (rules enforced).') +
-        (clefKey ? '' : ' No OpenRouter key: unknown commands are asked about without Clef.'),
-    )
+// The look after it. What Claude is told, when something was put back.
+async function close($: any, watched: Watched, what: string, how: string, signal?: AbortSignal): Promise<string[]> {
+  return (await Promise.all(watched.map(async ({ guard, open }) => {
     try {
-      if (project.rulesMdSha256) {
-        const md = await readText($, `${winPath(project.root)}\\BEND_RULES.md`)
-        if (md === undefined || (await sha256Hex(md)) !== project.rulesMdSha256)
-          say.push('bend-guard: BEND_RULES.md changed since approval; run /bend-guard:compile and approve again.')
+      if (!guards!.isOn(guard)) {
+        await guard.watch.leave(open)
+        return []
       }
-    } catch {
-      // A notice only; the policy is loaded.
-    }
-    return { state: active, clefKey, say }
-  } catch {
-    return fail('its start-up check failed')
-  }
-}
-
-// Runs a load through the one `loading` gate: it starts after any load in
-// progress, and every hook that calls ensureStarted waits for it.
-function runLoad(work: () => Promise<void>): Promise<void> {
-  const prev = loading
-  let run: Promise<void> | null = null
-  run = (async () => {
-    try {
-      if (prev) await prev.catch(() => undefined)
-      await work()
-    } finally {
-      if (loading === run) loading = null
-    }
-  })()
-  loading = run
-  return run
-}
-
-// A hot reload empties module state without a new session.start, and
-// /bend-guard sets started to false after it changed what is approved. The
-// first hook then loads; every other hook waits for that load (and for a
-// session.start's load), so none sees a half-loaded state and lets a call
-// through unchecked.
-async function ensureStarted($: any): Promise<void> {
-  while (loading) await loading
-  if (started) return
-  await runLoad(async () => {
-    if (started) return
-    if (sessionSeen) {
-      await load($, sessionCwd, interactive, false, true)
-      return
-    }
-    await registerCommand($) // the reload may have dropped the old copy's registration
-    let surfaces: readonly unknown[] = []
-    try {
-      surfaces = (await $.session.surfaces()) ?? []
-    } catch {
-      surfaces = []
-    }
-    await load($, await currentCwd($), surfaces.length > 0, false)
-  })
-}
-
-// -------------------------------------------------------------- checking
-
-function refusal(why: string): string {
-  return `bend-guard: ${why}. ${fixText()}`
-}
-
-function clefLabel(status: string, a: BendClefAnswer): string {
-  if (status === 'http-402') return 'clef-credit-exhausted'
-  return a.$ === 'Answer' ? `${status} risky=${a.risky} unsure=${a.unsure}` : status
-}
-
-// What one verdict pair means: `verdict` is what is enforced in the current
-// mode, `enforce` what enforce mode would give (the same unless log-only).
-type Variant = { verdict: BendVerdict; enforce: BendVerdict }
-
-// One judgment of a call, made once: both for when someone can answer an ask
-// (`given`: the approver the judgment was asked with) and for when nobody can
-// (`nobody`: approver none, not interactive). A Deny in `given` is a Deny for
-// every approver, since Bend's no_ask_without_person only tightens.
-type Judgment = {
-  tool: string
-  agentId: string | undefined
-  input: Record<string, unknown>
-  cwds: string[]
-  given: Variant
-  nobody: Variant
-  meaning: BendMeaning
-  nextCwds: string[]
-  clefAsked: boolean
-  clefAnswer: string
-  clefCacheHit: boolean
-  clefWouldAsk: boolean // /bend-guard test only: Bend's step was Consult and Clef was not asked
-  latencyMs: number
-}
-
-// How a judgment is made. A real call: the mode in force, Clef asked on a
-// Consult step. /bend-guard test: both modes (log-only on, the enforce runs
-// beside it) and no Clef, so it costs nothing and changes no state.
-type JudgeHow = { logOnly: boolean; clef: boolean }
-
-type JudgeArgs = {
-  tool: string
-  input: Record<string, unknown>
-  agentId: string | undefined
-  approver: string | undefined // as Bend gets it ('person' when the user can answer)
-  present: boolean // someone can answer an ask now
-  cwds: string[]
-}
-
-// The folder the checker host runs in: the plugin's own (places).
-function hostCwd(): string {
-  if (!places || !places.ok) throw new Error('bend-guard: its folders are not known')
-  return places.p.pluginRoot
-}
-
-async function judge($: any, a: JudgeArgs, how?: JudgeHow): Promise<Judgment> {
-  if (state.kind !== 'active') throw new Error('not active')
-  const st = state
-  const logOnly = how ? how.logOnly : st.logOnly
-  const useClef = how ? how.clef : true
-  const t0 = performance.now()
-  const { tool, input, agentId, approver, present, cwds } = a
-  const call: BendCall = toBendCall({ tool, input, cwds, root, home, agentId, approver, interactive: present, stage: 'check', logOnly })
-
-  // One host request: the given approver and nobody to answer, at AtCheck.
-  const res = await checkRequest($, st.policyText, call, HOST_TIMEOUT_MS, hostCwd())
-  let given: Variant = { verdict: res.atCheck, enforce: res.enforce ?? res.atCheck }
-  let nobody: Variant = { verdict: res.atCheckNobody, enforce: res.enforceNobody ?? res.atCheckNobody }
-
-  let clefAsked = false
-  let clefAnswer = ''
-  let clefCacheHit = false
-  const clefWouldAsk = res.step.$ === 'Consult' && !useClef
-  if (res.step.$ === 'Consult' && useClef) {
-    // Clef's step runs here, once per call, as Bend decides.
-    clefAsked = true
-    const c = await askClef($, { text: res.step.text }, { key: clefKey, model: CLEF_MODEL, timeoutMs: CLEF_TIMEOUT_MS, zones: st.zones, budget: clefBudget }, clefCache)
-    clefAnswer = clefLabel(c.status, c.answer)
-    clefCacheHit = c.status === 'cache'
-    if (c.status === 'http-402' && !creditToastShown) {
-      creditToastShown = true
-      toast($, 'bend-guard: OpenRouter credit used up; unknown commands are asked about without Clef.')
-    }
-    if (c.status === 'capped' && !capToastShown) {
-      capToastShown = true
-      toast($, `bend-guard: Clef limit for this session reached (${clefBudget.cap}); unknown calls are asked or refused without a second opinion.`)
-    }
-    // With NoAnswer the runs above already hold the verdicts.
-    if (c.answer.$ === 'Answer') {
-      const r2 = await afterClefRequest($, st.policyText, call, c.answer, HOST_TIMEOUT_MS, hostCwd())
-      given = { verdict: r2.atCheck, enforce: r2.enforce ?? r2.atCheck }
-      nobody = { verdict: r2.atCheckNobody, enforce: r2.enforceNobody ?? r2.atCheckNobody }
-    }
-  }
-
-  // Rule 4, only on top of an Allow (asks.ts). Log-only logs it alone.
-  if (st.ask && (given.enforce.$ === 'Allow' || nobody.enforce.$ === 'Allow')) {
-    const why = await askForRules(res.meaning, st.ask.root, p => existsSafe($, p), st.ask.ask)
-    if (why) {
-      const canAsk = askOutcome(agentId, approver) === 'ask' && present
-      const refuse: BendVerdict = { $: 'Deny', reason: `Ask the user in the main session. ${why}` }
-      const add = (x: Variant, v: BendVerdict): Variant => {
-        if (x.enforce.$ !== 'Allow') return x
-        return { enforce: stricter(x.enforce, v), verdict: !logOnly && x.verdict.$ === 'Allow' ? v : x.verdict }
+      const changes = await guard.watch.after(open, () => signal?.aborted === true)
+      if (open.unclear.length > 0) once($, `${names(open.unclear)} changed while another command was still running. When that one ends, it is put back, unless git has brought it. If it was your own edit: /bend-guard keep`)
+      const notes = [...(open.commits.length > 0 ? [inCommits(guard, open.commits, changes.length > 0)] : []), ...(open.unstaged.length > 0 ? [inIndex(guard, open.unstaged)] : [])]
+      if (open.unstaged.length > 0) $.ui.log(`Took a change of ${names(open.unstaged)} out of git's index, staged while ${what} ran.`)
+      if (changes.length === 0) {
+        for (const note of notes) await log($, guard, 'commit', note)
+        return notes
       }
-      given = add(given, canAsk ? { $: 'Ask', reason: why } : refuse)
-      nobody = add(nobody, refuse)
-    }
-  }
-
-  // Rule 8: name the packages in the policy's install Ask.
-  const note = npmInstallNote(res.meaning)
-  const withNote = (v: BendVerdict): BendVerdict => (note && v.$ === 'Ask' ? { $: 'Ask', reason: `${v.reason} ${note}` } : v)
-  given = { verdict: withNote(given.verdict), enforce: withNote(given.enforce) }
-  nobody = { verdict: withNote(nobody.verdict), enforce: withNote(nobody.enforce) }
-
-  return { tool, agentId, input, cwds, given, nobody, meaning: res.meaning, nextCwds: res.nextCwds, clefAsked, clefAnswer, clefCacheHit, clefWouldAsk, latencyMs: since(t0) }
-}
-
-// Who can answer, from what the engine says at tool.check. In the IDE
-// extensions the extension's dialog (approver 'host') is the user answering; a host
-// with no surface (claude -p, the SDK) stays a program, never a person.
-// Approver 'person' means a dialog reaches the user, so they are at the screen even
-// when the start-up guess (a hot reload in VS Code sees no surface) said
-// nobody was. An agent is never asked.
-function whoAtCheck(e: any): { rawApprover: string | undefined; agentId: string | undefined; present: boolean; approver: string | undefined; person: boolean } {
-  const agentId: string | undefined = typeof e?.agentId === 'string' ? e.agentId : undefined
-  const rawApprover: string | undefined = typeof e?.approver === 'string' ? e.approver : undefined
-  const present = interactive || (rawApprover === 'person' && agentId === undefined)
-  const approver = rawApprover === 'host' && present && agentId === undefined ? 'person' : rawApprover
-  const person = agentId === undefined && present && approver === 'person'
-  return { rawApprover, agentId, present, approver, person }
-}
-
-// The text shown with an Ask or a Deny: the verdict's reason (kept whole)
-// with its BEND_RULES.md line, then what bend-guard read, a hint, and on an
-// Ask the facts for the dialog (reasons.ts). Display only.
-function shown(j: Judgment, decision: 'ask' | 'deny', reason: string): string {
-  return explain({
-    decision,
-    reason,
-    tool: j.tool,
-    input: j.input,
-    meaning: j.meaning,
-    base: j.cwds[0] ?? sessionCwd,
-    sort: state.kind === 'active' ? state.sort : null,
-  })
-}
-
-function logEntry(j: Judgment, v: Variant, who: string, cacheHit: boolean): LogEntry {
-  return {
-    agentId: j.agentId,
-    who,
-    tool: j.tool,
-    verdict: v.verdict,
-    enforce: v.enforce,
-    clefAsked: j.clefAsked,
-    clefAnswer: j.clefAnswer,
-    latencyMs: j.latencyMs,
-    cacheHit: cacheHit || j.clefCacheHit,
-    command: commandText(j.tool, j.input),
-  }
-}
-
-// What happened to a call after tool.call's next(e), as far as it is known.
-// There is no engine field for "refused beneath tool.call": a refusal there
-// comes back as an errored result, the same shape as a tool that failed (or
-// one whose output merely says "denied"). So an errored result is UNSURE
-// unless bend-guard's own tool.check saw the refusal.
-type Outcome = 'ran' | 'not-run' | 'unsure'
-
-function outcomeOf(r: any, id: string | undefined): Outcome {
-  if (r && typeof r === 'object' && typeof r.deny === 'string') return 'not-run'
-  if (r && typeof r === 'object' && r.isError !== true) return 'ran'
-  if (id !== undefined && refusedAtCheck.has(id)) return 'not-run'
-  return 'unsure'
-}
-
-// Folder tracking and the rules 9/10 ledger, only as far as it is known the
-// tool ran. Folders are a safety input: when unsure, the possible folders
-// widen (old and new), never move. Never throws.
-function bookkeeping(r: any, id: string | undefined, j: Judgment, command: string | undefined): void {
-  try {
-    const outcome = outcomeOf(r, id)
-    if (outcome === 'not-run') return
-    const shell = SHELL_TOOLS.has(j.tool)
-    if (shell) {
-      const k = cwdKey(j.agentId)
-      if (outcome === 'ran') cwdMap.set(k, j.nextCwds)
-      else {
-        const old = cwdMap.get(k) ?? j.cwds
-        // A forgotten folder ([]) stays forgotten.
-        cwdMap.set(k, old.length === 0 || j.nextCwds.length === 0 ? [] : [...new Set([...old, ...j.nextCwds])])
+      await tell($, guard, changes, what, open)
+      const conflict = open.conflicts.length > 0 ? `\ngit has left a conflict in ${names(open.conflicts)}. It stands as before, without the change of the other side, and only the user can put the two versions together. Tell them before you go on with git.` : ''
+      return [report(guard, changes, how) + conflict, ...notes]
+    } catch (e) {
+      if (signal?.aborted) {
+        stopped.push({ what, watched: [{ guard, open }] })
+        return []
       }
+      const text = `After ${what}: ${reason(e)}`
+      once($, text)
+      return [`bend-guard: ${text}`]
     }
-    if (outcome === 'ran') {
-      recordCall(ledger, j.meaning, shell ? command : undefined, shell ? 0 : undefined)
-      return
-    }
-    // Unsure: a reminder only. Not counted when the user was asked (their "no" looks
-    // like this) or the engine's refusal text says so; otherwise counted as a
-    // failed run, so a failed npm test still does not count as passed.
-    const text = String(r?.text ?? '')
-    if ((id !== undefined && askedAtCheck.has(id)) || /^Permission to use \S+ denied/.test(text)) return
-    recordCall(ledger, j.meaning, shell ? command : undefined, shell ? 1 : undefined)
-  } catch {
-    // Bookkeeping never changes the tool's result.
-  }
+  }))).flat()
 }
 
-
-// ---------------------------------------------------- the /bend-guard command
-// The user approves and switches modes by typing /bend-guard in Claude Code;
-// tools\approve.mjs does the work (its header has the steps). The command
-// answers only a person's own typing, judged by the run's origin. Whatever
-// writes to S starts only through the one-time token handshake: the mod writes
-// sha256(token) to S\.approve-token and gives the token to approve.mjs on
-// stdin. Claude never sees the token and cannot write S in a guarded session
-// (self-protection), and bend-guard's default rule denies a Claude tool call
-// that runs approve.mjs or invokes /bend-guard. The token is never logged or
-// returned.
-
-const NODE = 'C:\\Program Files\\nodejs\\node.exe'
-// The tools folder and the token file, from the places (never a fixed path).
-function toolsDir(): string {
-  if (!places || !places.ok) throw new Error('bend-guard: its folders are not known')
-  return places.p.tools
-}
-const approveMjs = () => `${toolsDir()}\\tools\\approve.mjs`
-const tokenFile = () => `${stateDir()}\\.approve-token`
-const COMMAND = 'bend-guard'
-const PENDING_MS = 30 * 60 * 1000
-const RESULT_TOAST_MS = 60000
-// A person's own typing (PromptOrigin in claude-code.d.ts). Every other kind is
-// refused, by name: plugin, peer, peer-send-message, task-notification,
-// scheduled-trigger, projects-relay, channel, coordinator, observer,
-// observer-activity, auto-continuation, and any kind added later. Which kind
-// the VS Code extension stamps is not known, so sdk and unclassified stay in,
-// but the engine does not attest them as a person (sdk is also claude -p and
-// the Agent SDK; unclassified is any unstamped source). From those two, the
-// commands that change something (confirm, enforce, log-only) go ahead only
-// after a yes in the engine's own dialog ($.ui.ask), which a -p run cannot
-// answer (review R1-03).
-const PERSON_ORIGINS = new Set(['composer', 'sdk', 'bridge', 'unclassified', 'slack-ping'])
-const UNATTESTED_ORIGINS = new Set(['sdk', 'unclassified'])
-const GATE_YES = 'Yes, go ahead'
-const GATE_NO = 'No'
-
-// Resolves to null when the command may go ahead, else the text to answer.
-type PersonGate = (question: string) => Promise<string | null>
-const NO_GATE: PersonGate = async () => null
-
-function personGate($: any, kind: string): PersonGate {
-  if (!UNATTESTED_ORIGINS.has(kind)) return NO_GATE
-  return async (question: string) => {
-    let answer: unknown
-    try {
-      answer = await $.ui.ask(`bend-guard: this /bend-guard command came from "${kind}", which Claude Code cannot confirm is you typing. ${question}`, {
-        options: [GATE_NO, GATE_YES], // "No" first: a dialog that settles by itself lands on no
-        header: 'bend-guard',
-      })
-    } catch {
-      answer = undefined
-    }
-    if (answer === GATE_YES) return null
-    return `bend-guard: nothing was done. This run came from "${kind}", and nobody answered "${GATE_YES}" in the dialog. Type the command yourself in Claude Code.`
-  }
-}
-const USAGE = [
-  'bend-guard: type one of these yourself (Claude cannot run them):',
-  '  /bend-guard approve    show how this project\'s BEND_RULES.md would be approved, line by line, with its laws',
-  '  /bend-guard confirm    prove and approve what approve showed, in log-only mode (add --enforce to enforce at once)',
-  '  /bend-guard status     show what is approved, and the mode',
-  '  /bend-guard enforce    enforce the project rules in every approved project',
-  '  /bend-guard log-only   only log the project rules in every approved project (self-protection stays on)',
-  '  /bend-guard why [n]    show the last n calls bend-guard checked in this session and why (default 5, at most 20)',
-  '  /bend-guard test [Bash|PowerShell] <command>   show what bend-guard would say to a command, in both modes; nothing runs',
-  '  /bend-guard doctor     check that bend-guard is installed and set up (reads only)',
-].join('\n')
-const NO_RULES = 'bend-guard: there is no BEND_RULES.md in this folder or any folder above it, so there is nothing to approve.'
-
-type Pending = { root: string; snapshot: string; previewSha256: string; at: number }
-type LastRun = { root: string; ok: boolean; at: number; lines: string[] }
-
-let pending: Pending | null = null // what /bend-guard approve showed, waiting for /bend-guard confirm
-let approving: string | null = null // the project a background approval runs for
-let switching = false // a mode switch is running
-let lastRun: LastRun | null = null // the last confirm's end, for /bend-guard status
-
-function errText(err: unknown): string {
-  const s = err && typeof err === 'object' && 'message' in err ? String((err as any).message) : String(err)
-  return s.replace(/\s+/g, ' ').trim().slice(0, 300)
+// The call that went on in the background is over.
+async function settle($: any, call: string): Promise<string[]> {
+  const r = running.get(call)
+  running.delete(call)
+  await guards!.refresh()
+  return r ? close($, r.watched, r.what, `while ${r.what} ran in the background, protected files were changed.`) : []
 }
 
-function clipText(s: string, max: number): string {
-  return s.length > max ? s.slice(0, max - 3) + '...' : s
+async function settleStopped($: any): Promise<void> {
+  if (stopped.length === 0) return
+  await guards!.refresh()
+  for (let s = stopped.shift(); s; s = stopped.shift()) late.push(...(await close($, s.watched, s.what, `the user stopped ${s.what}. Until then it had changed protected files.`)))
 }
 
-function setStatus($: any, text: string | undefined): void {
-  try {
-    $.ui.status(text)
-  } catch {
-    // A status line that cannot be drawn changes nothing.
-  }
+// ------------------------------------------------------------------ the hooks
+
+async function deskOf($: any): Promise<Desk> {
+  await guardsHere($)
+  return { guards: guards!, here: () => guardsHere($), own, root, disk: diskOf($) }
 }
-
-async function registerCommand($: any): Promise<void> {
-  try {
-    await $.command.register({
-      name: COMMAND,
-      description: "Approve this project's BEND_RULES.md, switch log-only or enforce, show status, or explain verdicts",
-      argumentHint: 'approve | confirm | status | enforce | log-only | why [n] | test [Bash|PowerShell] <command> | doctor',
-    })
-  } catch {
-    // Without the command, approve.mjs in the user's own terminal still works.
-  }
-}
-
-// After /bend-guard changed what is approved: the next tool call loads
-// approved.json and the policy again (ensureStarted).
-function reloadAfterChange(): void {
-  started = false
-}
-
-// The last non-empty line of approve.mjs's output, if it is a JSON object.
-function lastJson(out: string): Record<string, any> | null {
-  const lines = String(out ?? '')
-    .split(/\r?\n/)
-    .map(l => l.trim())
-    .filter(l => l !== '')
-  const last = lines[lines.length - 1]
-  if (!last || !last.startsWith('{')) return null
-  try {
-    const v = JSON.parse(last)
-    return v && typeof v === 'object' && !Array.isArray(v) ? v : null
-  } catch {
-    return null
-  }
-}
-
-// The nearest folder at or above the session's folder that holds BEND_RULES.md.
-async function rulesRoot($: any): Promise<string | null> {
-  for (const d of ancestors(await currentCwd($))) {
-    if (await existsSafe($, `${d.replace(/\\$/, '')}\\BEND_RULES.md`)) return d
-  }
-  return null
-}
-
-async function runApprove($: any, args: string[], timeoutMs: number, stdin?: string): Promise<{ exitCode: number; stdout: string; stderr: string }> {
-  const init: Record<string, unknown> = { cwd: toolsDir(), timeoutMs }
-  if (stdin !== undefined) init.stdin = stdin
-  const r = await $.process.run([NODE, approveMjs(), ...args], init)
-  return { exitCode: Number(r?.exitCode), stdout: String(r?.stdout ?? ''), stderr: String(r?.stderr ?? '') }
-}
-
-// The mod's half of the handshake. Returns why it failed, or null.
-async function writeToken($: any, token: string): Promise<string | null> {
-  try {
-    await $.fs.write(tokenFile(), await sha256Hex(token))
-    return null
-  } catch (err) {
-    return `bend-guard: could not write the one-time token file ${tokenFile()} (${errText(err)}), so nothing was started.`
-  }
-}
-
-// /bend-guard approve: approve.mjs --preview shows what would be approved and
-// keeps a copy of the draft; pending remembers it for /bend-guard confirm.
-async function commandApprove($: any): Promise<string> {
-  pending = null
-  const root = await rulesRoot($)
-  if (!root) return NO_RULES
-  let r: { exitCode: number; stdout: string; stderr: string }
-  try {
-    r = await runApprove($, ['--preview', root], 180000)
-  } catch (err) {
-    return `bend-guard: approve.mjs could not run or took too long (${errText(err)}). Nothing was changed.`
-  }
-  const out = lastJson(r.stdout)
-  if (!out) {
-    const said = clipText((r.stderr.trim() || r.stdout.trim()).replace(/\s+/g, ' '), 600)
-    return `bend-guard: approve.mjs gave no answer (exit code ${r.exitCode}).${said ? ` It said: ${said}` : ''} Nothing was changed.`
-  }
-  if (out.ok !== true) return `bend-guard: ${root} cannot be approved yet. ${typeof out.error === 'string' && out.error ? out.error : 'approve.mjs did not say why.'}`
-  const hex = typeof out.previewSha256 === 'string' && /^[0-9a-f]{64}$/.test(out.previewSha256)
-  if (typeof out.snapshot !== 'string' || !out.snapshot || typeof out.display !== 'string' || !hex || normPath(String(out.root ?? '')) !== normPath(root)) {
-    return 'bend-guard: approve.mjs answered in a shape this command does not know, so there is nothing to confirm. Nothing was changed.'
-  }
-  pending = { root, snapshot: out.snapshot, previewSha256: out.previewSha256, at: await nowMs($) }
-  return `${out.display}\n\nTo make these rules live (log-only first), type /bend-guard confirm. Add --enforce to enforce at once.`
-}
-
-// /bend-guard confirm [--enforce]: the approval itself, in the background.
-async function commandConfirm($: any, args: string[], gate: PersonGate = NO_GATE): Promise<string> {
-  const flags = new Set(args)
-  if (args.length > 1 || [...flags].some(f => f !== '--enforce' && f !== '--log-only')) return `bend-guard: confirm takes only --enforce or --log-only.\n${USAGE}`
-  const enforce = flags.has('--enforce')
-  if (approving) return `bend-guard: an approval of ${approving} is already running. Wait for its notice.`
-  if (switching) return 'bend-guard: a switch of mode is running. Type /bend-guard approve again once it is done.'
-  const root = await rulesRoot($)
-  if (!root) return NO_RULES
-  const p = pending
-  if (!p) return 'bend-guard: there is nothing to confirm yet. Type /bend-guard approve first, read what it shows, then type /bend-guard confirm.'
-  pending = null
-  if (normPath(p.root) !== normPath(root)) return `bend-guard: what you looked at was for ${p.root}, but this session is now in ${root}. Type /bend-guard approve again.`
-  const now = await nowMs($)
-  if (now < p.at || now - p.at > PENDING_MS) return 'bend-guard: what you looked at is more than 30 minutes old. Type /bend-guard approve again.'
-  const refusedBy = await gate(`Approve the rules of ${root} now${enforce ? ', enforcing them at once' : ''}?`)
-  if (refusedBy) {
-    pending = p
-    return refusedBy
-  }
-  if (approving || switching) {
-    pending = p
-    return 'bend-guard: another approval or switch of mode started meanwhile. Type /bend-guard confirm again once it is done.'
-  }
-  const token = crypto.randomUUID() + crypto.randomUUID()
-  const failed = await writeToken($, token)
-  if (failed) {
-    pending = p
-    return failed
-  }
-  approving = root
-  setStatus($, 'bend-guard: approving... starting')
-  void runApproval($, root, p, enforce, token).catch(() => undefined)
-  return `Approving ${root}: all proofs run again (about 5 minutes). Keep working; a notice appears when it is done.`
-}
-
-// The background half of /bend-guard confirm: approve.mjs --snapshot, its
-// progress on the status line, then a notice and a reload of the policy.
-// Never throws.
-async function runApproval($: any, root: string, p: Pending, enforce: boolean, token: string): Promise<void> {
-  const seen: string[] = []
-  let carry = ''
-  let errTail = ''
-  let code: number | null = null
-  let broke = ''
-  try {
-    const proc = $.process.spawn({
-      argv: [NODE, approveMjs(), '--snapshot', p.snapshot, '--expect', p.previewSha256, '--from-mod', enforce ? '--enforce' : '--log-only'],
-      cwd: toolsDir(),
-      input: token + '\n',
-    })
-    for await (const piece of proc) {
-      const text = String(piece?.text ?? '')
-      if (piece?.stream === 'stderr') {
-        errTail = (errTail + text).slice(-2000)
-        continue
-      }
-      const parts = (carry + text).split(/\r?\n/)
-      carry = parts.pop() ?? ''
-      for (const raw of parts) {
-        const l = raw.trim()
-        if (!l) continue
-        seen.push(l)
-        if (seen.length > 40) seen.shift()
-        if (!l.startsWith('{')) setStatus($, `bend-guard: approving... ${clipText(l, 80)}`)
-      }
-    }
-    if (carry.trim()) seen.push(carry.trim())
-    try {
-      const end = await proc.result
-      code = typeof end?.code === 'number' ? end.code : null
-    } catch {
-      code = null
-    }
-  } catch (err) {
-    broke = `approve.mjs could not run or was stopped (${errText(err)})`
-  } finally {
-    approving = null
-    setStatus($, undefined)
-    reloadAfterChange()
-  }
-  // Only the very last line counts as approve.mjs's answer.
-  const final = lastJson(seen.length ? seen[seen.length - 1] : '')
-  const ok = !broke && code === 0 && final?.ok === true
-  const progress = seen.filter(l => !l.startsWith('{'))
-  lastRun = { root, ok, at: await nowMs($), lines: progress.slice(-12) }
-  if (ok) {
-    toast($, `bend-guard: rules for ${root} are live (${enforce ? 'enforcing' : 'log-only'}).`, RESULT_TOAST_MS)
-    return
-  }
-  const why =
-    broke ||
-    (final && typeof final.message === 'string' && final.message) ||
-    clipText(errTail.trim().replace(/\s+/g, ' '), 600) ||
-    progress[progress.length - 1] ||
-    `approve.mjs ended with exit code ${code ?? 'unknown'}`
-  toast($, `bend-guard: ${root} was not approved: ${why}`, RESULT_TOAST_MS)
-}
-
-// /bend-guard status: approve.mjs --status, plus what this session has going.
-async function commandStatus($: any): Promise<string> {
-  let text: string
-  try {
-    const r = await runApprove($, ['--status'], 60000)
-    text = r.stdout.trim() || r.stderr.trim() || `bend-guard: approve.mjs --status printed nothing (exit code ${r.exitCode}).`
-  } catch (err) {
-    text = `bend-guard: could not run approve.mjs --status (${errText(err)}).`
-  }
-  const notes: string[] = []
-  notes.push(`Clef (the second opinion) calls sent in this session: ${clefBudget.sent} of at most ${clefBudget.cap}.`)
-  if (approving) notes.push(`An approval of ${approving} is running in the background; a notice appears when it is done.`)
-  if (pending) notes.push(`You looked at the rules of ${pending.root} with /bend-guard approve. Type /bend-guard confirm within 30 minutes of that to approve them.`)
-  if (lastRun) {
-    notes.push(`The last /bend-guard confirm in this session (${new Date(lastRun.at).toISOString()}) ${lastRun.ok ? 'approved' : 'did not approve'} ${lastRun.root}. Its last lines:`)
-    for (const l of lastRun.lines) notes.push(`  ${l}`)
-  }
-  return notes.length ? `${text}\n\n${notes.join('\n')}` : text
-}
-
-// /bend-guard enforce and /bend-guard log-only: the handshake, then approve.mjs
-// --mode-only. The user typing the command is their yes.
-async function commandMode($: any, enforce: boolean, gate: PersonGate = NO_GATE): Promise<string> {
-  if (approving) return `bend-guard: an approval of ${approving} is running. Switch after its notice; a switch now would make that approval stop at its end.`
-  if (switching) return 'bend-guard: a switch of mode is already running.'
-  const refusedBy = await gate(enforce ? 'Enforce the project rules in every approved project now?' : 'Switch every approved project to log-only now (project rules logged, not enforced)?')
-  if (refusedBy) return refusedBy
-  if (approving || switching) return 'bend-guard: an approval or another switch of mode started meanwhile. Type the command again once it is done.'
-  switching = true
-  try {
-    const token = crypto.randomUUID() + crypto.randomUUID()
-    const failed = await writeToken($, token)
-    if (failed) return failed
-    let r: { exitCode: number; stdout: string; stderr: string }
-    try {
-      r = await runApprove($, ['--mode-only', '--from-mod', enforce ? '--enforce' : '--log-only'], 60000, token + '\n')
-    } catch (err) {
-      return `bend-guard: approve.mjs could not run or took too long (${errText(err)}). Type /bend-guard status to see the mode.`
-    } finally {
-      reloadAfterChange()
-    }
-    return r.stdout.trim() || r.stderr.trim() || `bend-guard: approve.mjs printed nothing (exit code ${r.exitCode}). Type /bend-guard status to see the mode.`
-  } finally {
-    switching = false
-  }
-}
-
-// ------------------------------------------- /bend-guard why, test and doctor
-// Backlog round 3, priority 10. In log-only mode the user sees nothing for a call
-// that enforce mode would refuse; these show them what bend-guard decided and
-// why, without opening the log. They read only: no log line, no folder
-// tracking, no rules 9/10 ledger, no Clef call, no state written.
-
-const WHY_DEFAULT = 5
-const SHAPE_MAX = 120
-const REASON_MAX = 400
-
-// A command as shown: masked, on one line, at most 120 characters.
-function shape(command: string): string {
-  return clipText(redact(String(command ?? '')).replace(/\s+/g, ' ').trim(), SHAPE_MAX)
-}
-
-function plainReason(reason: string): string {
-  return clipText(redact(String(reason ?? '')).replace(/\s+/g, ' ').trim(), REASON_MAX)
-}
-
-// "deny", or "allow (enforce mode: deny)" when the modes differ.
-function verdictPair(verdict: string, enforce: string): string {
-  return verdict === enforce ? verdict : `${verdict} (enforce mode: ${enforce})`
-}
-
-async function commandWhy($: any, arg: string | undefined): Promise<string> {
-  let n = WHY_DEFAULT
-  if (arg !== undefined) {
-    if (!/^\d{1,3}$/.test(arg) || Number(arg) < 1) return 'bend-guard: why takes a number of calls, 1 to 20: /bend-guard why 10'
-    n = Math.min(Number(arg), RECENT_MAX)
-  }
-  await ensureStarted($)
-  if (state.kind === 'inactive') return `bend-guard: it is not guarding ${winPath(await currentCwd($))}, so it has checked no calls here.`
-  if (state.kind === 'broken') return `bend-guard: it refuses every call here: ${state.why}. ${fixText()}`
-  const from = recent.length ? recent : await recentFromLog($)
-  const list = from.slice(-n)
-  if (!list.length) return 'bend-guard: it has checked no calls in this session yet.'
-  const mode = state.logOnly ? 'log-only: project rules are logged, not enforced' : 'enforce'
-  const out = [`bend-guard: the last ${list.length === 1 ? 'call' : `${list.length} calls`} it checked in this session, newest last (mode: ${mode}):`]
-  list.forEach((x, i) => {
-    const who = /^main\b/.test(x.agent) ? '' : ` (agent ${x.agent.split(' ')[0]})`
-    const why = x.reason ? ` ${plainReason(x.reason)}` : ''
-    out.push(`${i + 1}. ${x.tool}${who}: ${shape(x.command) || '(no text)'} -> ${verdictPair(x.verdict, x.enforce)}.${why}`)
-  })
-  return out.join('\n')
-}
-
-const TEST_TOOLS: Record<string, string> = { bash: 'Bash', powershell: 'PowerShell' }
-
-async function commandTest($: any, text: string): Promise<string> {
-  let tool = 'Bash'
-  let command = text
-  const m = /^(\S+)\s+([\s\S]*)$/.exec(text)
-  if (m && TEST_TOOLS[m[1]!.toLowerCase()]) {
-    tool = TEST_TOOLS[m[1]!.toLowerCase()]!
-    command = m[2]!
-  } else if (TEST_TOOLS[text.toLowerCase()]) command = ''
-  command = command.trim()
-  if (!command) return 'bend-guard: test needs a command, for example: /bend-guard test cat README.md, or /bend-guard test PowerShell Get-ChildItem src'
-  await ensureStarted($)
-  const cwd = await currentCwd($)
-  if (state.kind === 'inactive') return `bend-guard: it is not guarding ${winPath(cwd)} (no approved project here), so it would not check this command.`
-  if (state.kind === 'broken') return `bend-guard: it refuses every call here: ${state.why}. ${fixText()}`
-  const logOnlyNow = state.logOnly
-  // A main-session call in the session folder, with a person to answer: the
-  // same host run as a real call, judged in both modes, without Clef.
-  const j = await judge($, { tool, input: { command }, agentId: undefined, approver: 'person', present: true, cwds: [cwd] }, { logOnly: true, clef: false })
-  const v = j.given
-  const sort = state.kind === 'active' ? state.sort : null
-  const said = (x: BendVerdict) => {
-    const name = verdictName(x)
-    const reason = x.$ === 'Allow' ? '' : String((x as any).reason ?? '')
-    return reason ? `${name}. ${plainReason(reason + ruleSuffix(reason, sort))}` : name
-  }
-  const enforceName = verdictName(v.enforce)
-  const logName = verdictName(v.verdict)
-  const logLine = logName === enforceName ? said(v.verdict) : `${logName} (logged: enforce mode would ${enforceName})`
-  const seen = meaningLines(j.meaning, cwd, tool, command)
-  const out = [
-    `bend-guard: test of a ${tool} call in ${winPath(cwd)}: ${shape(command)}`,
-    `  enforce mode: ${said(v.enforce)}`,
-    `  log-only mode: ${logLine}`,
-    `  this project is in ${logOnlyNow ? 'log-only' : 'enforce'} mode now.`,
-    `  what bend-guard read: ${seen.length ? redact(seen.join('; ')) : 'nothing it acts on'}.`,
-  ]
-  if (j.clefWouldAsk) out.push('  Clef would be asked for a second opinion; it can only make the answer stricter. This test does not ask it.')
-  out.push('  Nothing ran, and nothing was logged.')
-  return out.join('\n')
-}
-
-// /bend-guard doctor: tools\doctor.mjs (read-only, no network without --clef).
-async function commandDoctor($: any): Promise<string> {
-  const pl = await placesNow($)
-  const dir = pl.ok ? pl.p.tools : pl.pluginRoot
-  if (!dir) return `bend-guard: doctor cannot run: ${pl.ok ? 'no tools folder' : pl.why}.`
-  try {
-    const r = await $.process.run([NODE, `${dir}\\tools\\doctor.mjs`], { cwd: dir, timeoutMs: 120000 })
-    const out = String(r?.stdout ?? '').trim() || String(r?.stderr ?? '').trim()
-    return out || `bend-guard: doctor printed nothing (exit code ${Number(r?.exitCode)}).`
-  } catch (err) {
-    return `bend-guard: doctor could not run or took too long (${errText(err)}).`
-  }
-}
-
-async function serveCommand($: any, e: any): Promise<{ text: string }> {
-  try {
-    const origin = e?.origin
-    const kind = typeof origin?.kind === 'string' ? origin.kind : 'unknown'
-    if (!PERSON_ORIGINS.has(kind)) {
-      const from = kind === 'plugin' && typeof origin?.name === 'string' ? `plugin (${origin.name})` : kind
-      return { text: `bend-guard: /bend-guard answers only your own typing. This run came from "${from}", so it was refused and nothing was done.` }
-    }
-    const words = String(e?.args ?? '')
-      .trim()
-      .split(/\s+/)
-      .filter(w => w !== '')
-    const sub = (words[0] ?? '').toLowerCase()
-    const rest = words.slice(1)
-    // These read only, and work wherever the command is typed.
-    if (sub === 'why' && rest.length <= 1) return { text: await commandWhy($, rest[0]) }
-    if (sub === 'test') return { text: await commandTest($, String(e?.args ?? '').trim().replace(/^\S+\s*/, '')) }
-    if (sub === 'doctor' && rest.length === 0) return { text: await commandDoctor($) }
-    // The rest run approve.mjs from the tools folder, so they need to know it.
-    const known = ['approve', 'confirm', 'status', 'enforce', 'log-only']
-    if (known.includes(sub)) {
-      const pl = await placesNow($)
-      if (!pl.ok) return { text: `bend-guard: /bend-guard ${sub} cannot run: bend-guard is not installed correctly: ${pl.why}. ${fixText()}` }
-    }
-    if (sub === 'approve' && rest.length === 0) return { text: await commandApprove($) }
-    if (sub === 'confirm') return { text: await commandConfirm($, rest, personGate($, kind)) }
-    if (sub === 'status' && rest.length === 0) return { text: await commandStatus($) }
-    if ((sub === 'enforce' || sub === 'log-only') && rest.length === 0) return { text: await commandMode($, sub === 'enforce', personGate($, kind)) }
-    return { text: USAGE }
-  } catch (err) {
-    return { text: `bend-guard: the command failed: ${errText(err)}` }
-  }
-}
-
-// ---------------------------------------------------------------- hooks
+// Said when the next session starts: at the end of this one nobody sees it.
+const untold = (): string => `${own}/kept/${slugOf(root)}/untold.txt`
 
 export const register: Register = on => {
   on('session.start', async ($: any, e: any, next: any) => {
-    // Always, even where bend-guard is inactive, so the user can approve the first time.
-    pending = null
-    await registerCommand($)
-    // Through the loading gate, so every hook waits for this load (R1-02).
-    await runLoad(async () => {
-      await load($, typeof e?.cwd === 'string' ? e.cwd : '', e?.isInteractive === true, true)
-      sessionSeen = true
-    })
+    await $.command.register({ name: 'bend-guard', description: 'The rules of this project that bend-guard enforces', argumentHint: 'on|off|keep|yes|forget', immediate: true }).catch(() => undefined)
+    const disk = diskOf($)
+    const [here, ...outer] = await guardsHere($)
+    for (const g of [here, ...outer]) {
+      const hint = await greeting(disk, root, g)
+      if (hint) once($, hint)
+    }
+    // Each edit of the rules is refused. When this one is not, the checker cannot place the folder.
+    if (here && !refusal(here, 'Edit', { file_path: `${here.root}/${RULES}` }, here.root)) once($, `The names of files in ${here.root} cannot be read, so a call that breaks a rule is not refused before it runs. What it changes is still put back.`)
+    const text = here && (await disk.read(untold()))
+    if (text) {
+      $.ui.log(text)
+      await disk.remove(untold())
+    }
+    if (!isBeating) {
+      isBeating = true
+      $.clock.every(BEAT, () => guards?.beat())
+      void guards!.tidy().catch(() => undefined)
+    }
     return next(e)
   }).catch(($: any, e: any, next: any) => next(e))
 
-  // /bend-guard: answered here, never passed on.
-  // Claude Code shows a command's text under the plugin's name, so drop our own
-  // prefix from every line (USAGE and approve.mjs answers have several).
-  on('command.run', { command: COMMAND }, async ($: any, e: any) => {
-    const r = await serveCommand($, e)
-    return { text: r.text.replace(/^bend-guard: /gm, '') }
-  }).catch(($: any, e: any, next: any) => ({
-    text: `the command failed: ${String(next?.error?.message ?? next?.error?.kind ?? 'unknown error').slice(0, 300)}`,
-  }))
-
-  // The engine's order: tool.call fires first and judges the call once (one
-  // checker host run, Clef at most once). It refuses a Deny itself: a Deny
-  // judged with a person present is a Deny for every approver. tool.check
-  // fires inside tool.call's next(e) with the same tool_use_id and the
-  // approver; it answers ask or deny from the kept judgment, without a host
-  // run. One log line per call.
-  on('tool.check', async ($: any, e: any, next: any) => {
-    await ensureStarted($)
-    if (state.kind === 'inactive') return next(e)
-    if (state.kind === 'broken') return { decision: 'deny', reason: refusal(state.why) }
-
-    const id: string | undefined = typeof e.tool_use_id === 'string' ? e.tool_use_id : undefined
-    const tool = String(e.tool ?? '')
-    const who = whoAtCheck(e)
-    const input: Record<string, unknown> = e.input && typeof e.input === 'object' ? e.input : {}
-    const cwds = await cwdsFor($, who.agentId, tool)
-    const p = id !== undefined ? pendingCalls.get(id) : undefined
-
-    let j: Judgment
-    let v: Variant
-    let reused = false
-    if (p && p.judgment.agentId === who.agentId && p.key === inputKey(tool, input, cwds)) {
-      // The judgment tool.call made for exactly this input.
-      j = p.judgment
-      v = who.person ? j.given : j.nobody
-      reused = true
-    } else {
-      // No judgment from tool.call ($.tool.check, or a hook beneath
-      // bend-guard's tool.call rewrote the input): judge with this approver.
-      j = await judge($, { tool, input, agentId: who.agentId, approver: who.approver, present: who.present, cwds })
-      v = j.given
-      if (id !== undefined && pendingCalls.has(id)) judgedAtCheck.set(id, j)
-    }
-    if (id !== undefined) seenAtCheck.add(id)
-    await writeLog($, logEntry(j, v, `approver=${who.rawApprover ?? 'none'}${who.present ? '' : ' not-interactive'}`, reused))
-
-    const verdict = v.verdict
-    const refusedBeneath = (core: any) => {
-      if (id !== undefined && core?.decision === 'deny') refusedAtCheck.add(id)
-      return core
-    }
-    if (verdict.$ === 'Deny') {
-      if (id !== undefined) refusedAtCheck.add(id)
-      return { decision: 'deny', reason: shown(j, 'deny', verdict.reason) }
-    }
-    if (verdict.$ === 'Ask') {
-      if (id !== undefined) askedAtCheck.add(id)
-      const core = refusedBeneath(await next(e))
-      return core?.decision === 'deny' ? core : { decision: 'ask', reason: shown(j, 'ask', verdict.reason) }
-    }
-    if (verdict.$ === 'Allow') return refusedBeneath(await next(e))
-    if (id !== undefined) refusedAtCheck.add(id)
-    return { decision: 'deny', reason: 'bend-guard: the checker gave an unknown verdict; refusing. To fix: run /bend-guard:compile and approve again.' }
-  }).catch(($: any, e: any, next: any) => {
-    if (next.called) return next(e)
-    if (typeof e?.tool_use_id === 'string') refusedAtCheck.add(e.tool_use_id)
-    return { decision: 'deny', reason: `bend-guard: its check of ${String(e?.tool ?? 'this tool')} failed or took too long, so it refuses. Retry; if it keeps failing, ${fixText()}` }
-  })
-
   on('tool.call', async ($: any, e: any, next: any) => {
-    await ensureStarted($)
-    if (state.kind === 'inactive') return next(e)
-    if (state.kind === 'broken') return { deny: refusal(state.why) }
+    const tool = String(e.tool)
+    const input = inputOf(e)
+    const file = slashes(String(input.file_path ?? ''))
+    if (/^(Write|Edit)$/.test(tool) && file.endsWith(`/${DRAFT}`)) return offer($, await deskOf($), file, await next(e))
+    const here = await guardsOf($, input)
+    if (here.length === 0) return next(e)
 
-    const tool = String(e.tool ?? '')
-    const agentId: string | undefined = typeof e.agentId === 'string' ? e.agentId : undefined
-    const id: string | undefined = typeof e.tool_use_id === 'string' ? e.tool_use_id : undefined
+    const what = nameOf(tool, input)
+    const cwd = await cwdOf($)
+    for (const g of here) {
+      const why = refusal(g, tool, input, cwd)
+      if (!why) continue
+      await log($, g, g.isOn ? 'refused' : 'would refuse', `${what}: ${why}`)
+      if (g.isOn) return { deny: `${why}${cited(g.project, why)} Only the user can make an exception: with /bend-guard off, and /bend-guard on afterwards.` }
+    }
+    const active = here.filter(g => g.isOn)
+    if (active.length === 0) return next(e)
+    for (const g of active) {
+      await guards!.readSecrets(g).catch(err => once($, `${reason(err)}`))
+      if (g.unread.length > 0) once($, `${names(g.unread)} cannot be read by bend-guard, so what stands there is not blanked in what Claude sees.`)
+    }
+    const clean = (r: any): any => active.reduce((r, g) => (!r || typeof r !== 'object' || 'deny' in r ? r : { ...r, ...(typeof r.text === 'string' ? { text: blank(r.text, g.known) } : {}), ...('result' in r ? { result: blank(r.result, g.known) } : {}) }), r)
+    if (QUIET.test(tool)) return clean(await next(e))
+
+    await settleStopped($)
+    const watched = (await Promise.all(active.map(g => open($, g, next.signal)))).flat()
+    // Now for this call, and again after it: a program in the background can come between.
+    let hasInstalled = await keepGitHooks($).catch(() => false)
+    let r: any
+    let notes: string[] = []
     try {
-      const input = callArgs(e)
-      const cwds = await cwdsFor($, agentId, tool)
-      // tool.call carries no approver. Judge as if the user can answer in the main
-      // loop; the nobody-to-answer verdict is in the same judgment. An agent is
-      // never asked (Bend turns its Ask into a Deny).
-      const j = await judge($, { tool, input, agentId, approver: 'person', present: agentId === undefined ? true : interactive, cwds })
-      if (j.given.verdict.$ === 'Deny') {
-        await writeLog($, logEntry(j, j.given, 'refused before the permission step', false))
-        return { deny: shown(j, 'deny', j.given.verdict.reason) }
-      }
-      if (id !== undefined) pendingCalls.set(id, { key: inputKey(tool, input, cwds), judgment: j })
-
-      const r = await next(e)
-      // What ran is what tool.check judged when it judged a rewritten input.
-      const ran = (id !== undefined ? judgedAtCheck.get(id) : undefined) ?? j
-      if (id !== undefined && !seenAtCheck.has(id)) {
-        // bend-guard's tool.check never answered this call: a plugin above it
-        // (an administrator's prepend plugin) answered the permission step
-        // first. Log it once here, with what bend-guard would have answered
-        // where the user can be asked (a Deny was already refused above). If that
-        // was an Ask and the tool ran, the user is told once.
-        await writeLog($, logEntry(j, j.given, 'permission step answered by another plugin', false))
-        const v = j.given.verdict
-        if (v.$ === 'Ask' && outcomeOf(r, id) === 'ran') {
-          const why = clipText((v.reason + ruleSuffix(v.reason, state.kind === 'active' ? state.sort : null)).replace(/\s+/g, ' '), 600)
-          toast($, `bend-guard: ${tool} ran without bend-guard's question; another plugin answered the permission step first. bend-guard would have asked: ${why}`)
-        }
-      }
-      bookkeeping(r, id, ran, typeof ran.input.command === 'string' ? (ran.input.command as string) : undefined)
-      return r
+      r = await next(e)
     } finally {
-      if (id !== undefined) {
-        pendingCalls.delete(id)
-        seenAtCheck.delete(id)
-        askedAtCheck.delete(id)
-        refusedAtCheck.delete(id)
-        judgedAtCheck.delete(id)
+      if (next.signal?.aborted) stopped.push({ what, watched })
+      else {
+        const task = r?.result?.backgroundTaskId ?? (tool === 'Monitor' ? r?.result?.taskId : undefined)
+        const isListChanged = await guards!.refresh().catch(() => false)
+        if (typeof task === 'string') running.set(String(e.tool_use_id), { task, what, watched })
+        else notes = await close($, watched, what, 'protected files were changed while this ran.', next.signal)
+        hasInstalled = (await keepGitHooks($).catch(() => false)) || hasInstalled
+        if (hasInstalled) notes.push('bend-guard: a program tried to install git hooks, and they are not installed. The user can run the installer in their own terminal.')
+        if (isListChanged) notes.push("bend-guard: the list of the approved rules was changed while this ran. It has been put back; only the user changes it, with /bend-guard.")
       }
     }
-  }).catch(($: any, e: any, next: any) =>
-    next.called ? next(e) : { deny: `bend-guard: its check of ${String(e?.tool ?? 'this tool')} before running failed or took too long, so it refuses. Retry; if it keeps failing, ${fixText()}` },
-  )
+    const reminding = active.find(g => g.rules.some(x => x.kind === 'Remind'))
+    if (e.agentId === undefined && reminding) record(turn, tool, input, r?.isError === true || 'deny' in (r ?? {}), changesFiles(meaningOf(reminding, tool, input, cwd)))
+    return notes.length > 0 ? { ...clean(r), context: [...(r?.context ?? []), ...notes] } : clean(r)
+    // When this fails after the call, what it answered was not looked through.
+  }).catch(($: any, e: any, next: any) => (next.called && guards?.hasSecrets() ? { deny: 'bend-guard: the answer of this call could not be looked through for what may not be read.' } : next(e)))
 
-  // Rules 9 and 10: a reminder on the main loop's answer (turn.complete
-  // cannot block; brief Q7).
-  on('turn.complete', async ($: any, e: any, next: any) => {
-    if (e?.agentId !== undefined) return next(e)
-    let reason: string | null = null
-    try {
-      if (state.kind === 'active' && state.ask) reason = stopReason(ledger, state.ask.ask)
-    } catch {
-      reason = null
+  on('tool.check', async ($: any, e: any, next: any) => {
+    if (!guards?.hasAsks()) return next(e)
+    const input = e.input && typeof e.input === 'object' ? e.input : {}
+    const cwd = await cwdOf($)
+    for (const g of await guardsOf($, input)) {
+      const why = g.isOn ? await askFirst(g.rules, input, () => meaningOf(g, String(e.tool), input, cwd), g.root, async name => (await diskOf($).stat(`${g.root}/${name}`)) !== undefined) : undefined
+      if (!why) continue
+      const below = await next(e)
+      if (below?.decision === 'deny') return below
+      const canAsk = e.agentId === undefined && (e.approver === 'person' || e.approver === 'host')
+      // Not every dialog shows the reason.
+      if (canAsk) $.ui.log(why.replace(/^bend-guard: /, ''))
+      return canAsk ? { decision: 'ask', reason: why } : { decision: 'deny', reason: `${why} Nobody can be asked here. ${e.agentId === undefined ? 'Tell the user what you would do.' : 'Leave it to the main session.'}` }
     }
-    ledger = newLedger()
-    const r = await next(e)
-    if (!reason || !r || typeof r.text !== 'string') return r
-    return { ...r, text: r.text + '\n\n' + reason }
+    return next(e)
   }).catch(($: any, e: any, next: any) => next(e))
-}
 
-export default register
+  // What stands in no result of a tool: messages of agents, output of the background,
+  // files that the user attaches with @ and commands that they run with !. What the user
+  // or Claude has written is not touched.
+  on('session.append', async ($: any, e: any, next: any) => {
+    const content = e.message?.content
+    if (content === undefined || !guards || (/^(composer|bridge|slack-ping|sdk|model)$/.test(e.origin?.kind) && !/<bash-std(out|err)>/.test(JSON.stringify(content)))) return next(e)
+    const active = (await guards.at([root])).filter(g => g.isOn)
+    for (const g of active) await guards.readSecrets(g).catch(() => undefined)
+    const out = active.reduce((c, g) => blank(c, g.known), content)
+    return next(out === content ? e : { ...e, message: { ...e.message, content: out } })
+  }).catch(($: any, e: any, next: any) => next(e))
+
+  on('prompt.submit', async ($: any, e: any, next: any) => {
+    await settleStopped($)
+    // Claude Code reports a call in the background as ended.
+    const ended = e.origin?.kind === 'task-notification' ? [...String(e.text).matchAll(/<tool-use-id>([^<]+)<\/tool-use-id>/g)] : []
+    const notes = [...late.splice(0), ...(await Promise.all(ended.map(m => settle($, m[1]!)))).flat()]
+    return next(notes.length > 0 ? { ...e, context: [...(e.context ?? []), ...notes] } : e)
+  }).catch(($: any, e: any, next: any) => next(e))
+
+  // Esc. The program takes a moment to end.
+  on('session.stop', async ($: any, e: any, next: any) => {
+    for (const ms of [500, 2000, 6000]) $.clock.after(ms, () => void settleStopped($).catch(() => undefined))
+    return next(e)
+  }).catch(($: any, e: any, next: any) => next(e))
+
+  on('classic.Stop', async ($: any, e: any, next: any) => {
+    const live = new Set((e.background_tasks ?? []).map((t: any) => t.id))
+    if (e.background_tasks) for (const [call, r] of running) if (!live.has(r.task)) await settle($, call)
+    const here = guards ? await guards.at([root]) : []
+    const text = reminder(here.flatMap(g => (g.isOn ? g.rules : [])), turn)
+    turn = newTurn()
+    const r = await next(e)
+    // Claude reads it and goes on.
+    return text && !r?.block ? { ...r, block: text } : r
+  }).catch(($: any, e: any, next: any) => next(e))
+
+  on('session.end', async ($: any, e: any, next: any) => {
+    // The process goes on, and with it what runs in the background.
+    if (/^(clear|resume)$/.test(e.reason)) return next(e)
+    // Whoever has switched it off: the user knows.
+    if (e.reason === 'unload' && (await guardsHere($)).some(g => g.isOn)) $.ui.log('bend-guard is switched off, so the rules are no longer enforced in this session.')
+    await settleStopped($)
+    const notes: string[] = []
+    for (const [call, r] of [...running]) if ((await settle($, call)).length > 0) notes.push(r.what)
+    if (notes.length > 0) await diskOf($).write(untold(), `When the last session ended, protected files were put back that had changed while ${notes.join(' and ')} ran. Which ones: /bend-guard. If that was your own edit: /bend-guard keep`)
+    await guards?.end(hooks?.folder)
+    return next(e)
+  }).catch(($: any, e: any, next: any) => next(e))
+
+  on('command.run', { command: 'bend-guard' }, async ($: any, e: any) => ({ text: await answer($, await deskOf($), String(e.args ?? '').trim().toLowerCase(), e.origin) })).catch(() => ({ text: 'The command failed. Try it again.' }))
+}

@@ -1,7 +1,5 @@
-# bend-guard: proofs of laws/lex/LAWS.bend. The table laws use segment
-# equality's reflexivity (laws/path seg_refl) and splits on the compared
-# names; the sample-text law computes (the home folder stays free, so it
-# holds for every home).
+# bend-guard: proofs of LAWS.bend beside this file. A name is equal to itself
+# (PathProof.seg_refl), and whether another entry has the name decides each step.
 
 import Base
 import ../../core/Types.bend as T
@@ -9,6 +7,43 @@ import ../../core/Path.bend as Path
 import ../../core/Lex.bend as Lex
 import ../path/PROOF.bend as PathProof
 import ./LAWS.bend as Laws
+
+# String.reverse.go(xs, ys) is xs reversed with ys behind it, and String.append can be
+# cut anywhere: two inductions over the text.
+def app_assoc(a: String, +b: String, +c: String) -> {String.append(String.append(a, b), c) == String.append(a, String.append(b, c)) : String}:
+  match a:
+    case SNil{}:
+      {==}
+    case SCon{+h, +t}:
+      %app_assoc(t, b, c) : {SCon{h, String.append(String.append(t, b), c)} == SCon{h, _} : String}
+      {==}
+
+def app_nil(a: String) -> {String.append(a, "") == a : String}:
+  match a:
+    case SNil{}:
+      {==}
+    case SCon{+h, +t}:
+      %app_nil(t) : {SCon{h, String.append(t, "")} == SCon{h, _} : String}
+      {==}
+
+# one step of rev_app
+def rev_app.cons(+h: Char, +t: String, +ys: String, e: {String.reverse.go(t, SCon{h, ""}) == String.append(String.reverse.go(t, ""), SCon{h, ""}) : String}) -> {String.append(String.reverse.go(t, ""), SCon{h, ys}) == String.append(String.reverse.go(t, SCon{h, ""}), ys) : String}:
+  %Equal.sym(String, String.reverse.go(t, SCon{h, ""}), String.append(String.reverse.go(t, ""), SCon{h, ""}), e) : {String.append(String.reverse.go(t, ""), SCon{h, ys}) == String.append(_, ys) : String}
+  Equal.sym(String, String.append(String.append(String.reverse.go(t, ""), SCon{h, ""}), ys), String.append(String.reverse.go(t, ""), SCon{h, ys}), app_assoc(String.reverse.go(t, ""), SCon{h, ""}, ys))
+
+def rev_app(xs: String, +ys: String) -> {String.reverse.go(xs, ys) == String.append(String.reverse.go(xs, ""), ys) : String}:
+  match xs:
+    case SNil{}:
+      {==}
+    case SCon{+h, +t}:
+      Equal.trans(String, String.reverse.go(t, SCon{h, ys}), String.append(String.reverse.go(t, ""), SCon{h, ys}), String.append(String.reverse.go(t, SCon{h, ""}), ys),
+        rev_app(t, SCon{h, ys}),
+        rev_app.cons(h, t, ys, rev_app(t, SCon{h, ""})))
+
+# one step of rev_rev
+def rev_rev.cons(+h: Char, +acc: String, +t: String, e: {String.reverse.go(acc, SCon{h, ""}) == String.append(String.reverse.go(acc, ""), SCon{h, ""}) : String}) -> {String.append(String.reverse.go(acc, SCon{h, ""}), t) == String.append(String.reverse.go(acc, ""), SCon{h, t}) : String}:
+  %Equal.sym(String, String.reverse.go(acc, SCon{h, ""}), String.append(String.reverse.go(acc, ""), SCon{h, ""}), e) : {String.append(_, t) == String.append(String.reverse.go(acc, ""), SCon{h, t}) : String}
+  app_assoc(String.reverse.go(acc, ""), SCon{h, ""}, t)
 
 def Laws.var_set_get(e, n, v):
   %Equal.sym(Bool, Path.Seg.eq(n, n), True{}, PathProof.seg_refl(n)) : {Lex.var.get.k(_, v, Lex.var.get(Lex.var.del(e, n), n)) == Some{v} : Maybe<&2, String>}
@@ -33,51 +68,20 @@ def Laws.var_del_get(e, n):
     case Con{T.Arg{+k, v}, +t}:
       del_get.fin(Path.Seg.eq(k, n), k, v, t, n, Laws.var_del_get(t, n))({==})
 
-# ---- deleting another name keeps a missing name missing ----------------------------
-
-def MaybeT(x: Maybe<&2, String>) -> Type:
-  match x:
-    case Some{s}:
-      Unit
-    case None{}:
-      Empty
-
-def some_ne_none(-v: String, e: {Some{v} == None{} : Maybe<&2, String>}) -> Empty:
-  %e : MaybeT(_)
-  Unit{}
-
-def keep.no(-k: String, -v: String, -t: List<&2, T.Arg>, -m: String, -n: String, en: {Path.Seg.eq(k, n) == False{} : Bool}, h2: {Lex.var.get(Lex.var.del(t, m), n) == None{} : Maybe<&2, String>}) -> {Lex.var.get.k(Path.Seg.eq(k, n), v, Lex.var.get(Lex.var.del(t, m), n)) == None{} : Maybe<&2, String>}:
-  %Equal.sym(Bool, Path.Seg.eq(k, n), False{}, en) : {Lex.var.get.k(_, v, Lex.var.get(Lex.var.del(t, m), n)) == None{} : Maybe<&2, String>}
-  h2
-
-def keep.cons(cn: Bool, cm: Bool, -k: String, -v: String, -t: List<&2, T.Arg>, -m: String, -n: String, ih: {Lex.var.get(t, n) == None{} : Maybe<&2, String>} -> {Lex.var.get(Lex.var.del(t, m), n) == None{} : Maybe<&2, String>}) -> {Path.Seg.eq(k, n) == cn : Bool} -> {Lex.var.get.k(cn, v, Lex.var.get(t, n)) == None{} : Maybe<&2, String>} -> {Lex.var.get(Lex.var.del.k(cm, T.Arg{k, v}, Lex.var.del(t, m)), n) == None{} : Maybe<&2, String>}:
-  match cn cm:
-    case True{} _:
-      en => h => Empty.absurd({Lex.var.get(Lex.var.del.k(cm, T.Arg{k, v}, Lex.var.del(t, m)), n) == None{} : Maybe<&2, String>}, some_ne_none(v, h))
-    case False{} True{}:
-      en => h => ih(h)
-    case False{} False{}:
-      en => h => keep.no(k, v, t, m, n, en, ih(h))
-
-def keep_none(e: List<&2, T.Arg>, +m: String, +n: String) -> {Lex.var.get(e, n) == None{} : Maybe<&2, String>} -> {Lex.var.get(Lex.var.del(e, m), n) == None{} : Maybe<&2, String>}:
-  match e:
-    case Nil{}:
-      h => {==}
-    case Con{T.Arg{+k, +v}, +t}:
-      h => keep.cons(Path.Seg.eq(k, n), Path.Seg.eq(k, m), k, v, t, m, n, keep_none(t, m, n))({==})(h)
-
-def all_keep(ns: List<&2, String>, +e: List<&2, T.Arg>, +n: String) -> {Lex.var.get(e, n) == None{} : Maybe<&2, String>} -> {Lex.var.get(Lex.var.del_all(ns, e), n) == None{} : Maybe<&2, String>}:
-  match ns:
-    case Nil{}:
-      h => h
-    case +m <> t:
-      h => all_keep(t, Lex.var.del(e, m), n)(keep_none(e, m, n)(h))
-
-def Laws.var_del_all_get(ns, e, n):
-  all_keep(ns, Lex.var.del(e, n), n)(Laws.var_del_get(e, n))
+# ins(v, cur) is reverse(v) with cur behind it, so its reverse is the reverse of cur with
+# v behind it.
+def rev_rev(xs: String, +acc: String) -> {String.reverse.go(String.reverse.go(xs, acc), "") == String.append(String.reverse.go(acc, ""), xs) : String}:
+  match xs:
+    case SNil{}:
+      Equal.sym(String, String.append(String.reverse.go(acc, ""), ""), String.reverse.go(acc, ""), app_nil(String.reverse.go(acc, "")))
+    case SCon{+h, +t}:
+      Equal.trans(String, String.reverse.go(String.reverse.go(t, SCon{h, acc}), ""), String.append(String.reverse.go(SCon{h, acc}, ""), t), String.append(String.reverse.go(acc, ""), SCon{h, t}),
+        rev_rev(t, SCon{h, acc}),
+        rev_rev.cons(h, acc, t, rev_app(acc, SCon{h, ""})))
 
 def Laws.var_ins_value(v, cur):
-  {==}
+  %rev_app(v, cur) : {String.reverse.go(_, "") == String.append(String.reverse.go(cur, ""), v) : String}
+  rev_rev(v, cur)
 
-def Laws.subst_quoted(h):
+def Laws.subst_quoted(e, h):
   {==}

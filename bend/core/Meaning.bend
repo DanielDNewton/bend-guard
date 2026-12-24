@@ -1,7 +1,5 @@
-# bend-guard: questions about a meaning (the list of actions a tool call
-# does). Plan "Shared interfaces", design.md component 4. Only the understood
-# actions count: Known's actions, or the parts of an Unknown that were
-# understood.
+# bend-guard: questions about what a call does. Of a call that was not understood
+# in full, only the understood parts count.
 
 import Base
 import ./Types.bend as T
@@ -21,11 +19,13 @@ def actions(m: T.Meaning) -> List<&2, T.Action>:
     case T.Unknown{why, xs}:
       xs
 
-# a changes p: it writes, deletes or makes exactly p, or writes, deletes or
-# moves a tree that contains p. ChangeDir, ListDir and reads change nothing.
+# a changes p: it writes, deletes or makes exactly p, or it writes, deletes or
+# moves a folder that p is in
 def changes.one(a: T.Action, p: T.Path) -> Bool:
   match a:
     case T.Write{q}:
+      Path.eq(p, q)
+    case T.Print{q}:
       Path.eq(p, q)
     case T.Delete{q}:
       Path.eq(p, q)
@@ -50,14 +50,33 @@ def changes.list(xs: List<&2, T.Action>, +p: T.Path) -> Bool:
 def changes(m: T.Meaning, +p: T.Path) -> Bool:
   changes.list(actions(m), p)
 
-# a reads p's contents: Read of exactly p, or ReadTree of a tree that contains
-# p. ListDir reads names only and is not a read.
+# a writes p itself, by hand
+def writes.one(a: T.Action, p: T.Path) -> Bool:
+  match a:
+    case T.Write{q}:
+      Path.eq(p, q)
+    case T.WriteTree{q}:
+      Path.eq(p, q)
+    case _:
+      False{}
+
+def writes.list(xs: List<&2, T.Action>, +p: T.Path) -> Bool:
+  match xs:
+    case Nil{}:
+      False{}
+    case a <> t:
+      Bool.or(writes.one(a, p), writes.list(t, p))
+
+def writes(m: T.Meaning, +p: T.Path) -> Bool:
+  writes.list(actions(m), p)
+
+# a reads p itself: the file p, or the folder p with everything in it
 def reads.one(a: T.Action, p: T.Path) -> Bool:
   match a:
     case T.Read{q}:
       Path.eq(p, q)
     case T.ReadTree{q}:
-      Path.under(p, q)
+      Path.eq(p, q)
     case _:
       False{}
 
@@ -70,41 +89,3 @@ def reads.list(xs: List<&2, T.Action>, +p: T.Path) -> Bool:
 
 def reads(m: T.Meaning, +p: T.Path) -> Bool:
   reads.list(actions(m), p)
-
-# Path.show of the path an action names, if any (GitPush's folder included).
-def paths.one(a: T.Action) -> List<&2, String>:
-  match a:
-    case T.Read{q}:
-      [Path.show(q)]
-    case T.ReadTree{q}:
-      [Path.show(q)]
-    case T.ListDir{q}:
-      [Path.show(q)]
-    case T.Write{q}:
-      [Path.show(q)]
-    case T.WriteTree{q}:
-      [Path.show(q)]
-    case T.Delete{q}:
-      [Path.show(q)]
-    case T.DeleteTree{q}:
-      [Path.show(q)]
-    case T.MoveFrom{q}:
-      [Path.show(q)]
-    case T.MakeDir{q}:
-      [Path.show(q)]
-    case T.ChangeDir{q}:
-      [Path.show(q)]
-    case T.GitPush{q, force, all, refs, unsure}:
-      [Path.show(q)]
-    case _:
-      []
-
-def paths.list(xs: List<&2, T.Action>) -> List<&2, String>:
-  match xs:
-    case Nil{}:
-      []
-    case a <> t:
-      List.append(&2, String, paths.one(a), paths.list(t))
-
-def paths(m: T.Meaning) -> List<&2, String>:
-  paths.list(actions(m))

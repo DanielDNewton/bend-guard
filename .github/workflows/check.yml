@@ -1,0 +1,49 @@
+name: check
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  proofs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash tools/fetch-bend.sh "$RUNNER_TEMP/bend" >> "$GITHUB_PATH"
+      - run: bash tools/build.sh --check
+
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      # On every system the package puts the program under this name.
+      - name: Install Claude Code
+        run: |
+          npm install --prefix "$RUNNER_TEMP/claude" @anthropic-ai/claude-code@2.1.354
+          echo "CLAUDE_CODE_EXECPATH=$RUNNER_TEMP/claude/node_modules/@anthropic-ai/claude-code/bin/claude.exe" >> "$GITHUB_ENV"
+      # Each runs also when one before it has failed.
+      - if: ${{ !cancelled() }}
+        run: '"$CLAUDE_CODE_EXECPATH" plugin validate .'
+      - if: ${{ !cancelled() }}
+        run: '"$CLAUDE_CODE_EXECPATH" plugin test .'
+      - if: ${{ !cancelled() }}
+        run: node --test tests/*.node.test.mjs
+      - if: ${{ !cancelled() }}
+        run: node tests/live/run.mjs

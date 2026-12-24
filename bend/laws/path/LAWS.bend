@@ -1,5 +1,5 @@
-# bend-guard: laws about paths (plan Task 1.6). Proven in PROOF.bend.
-# under(p, root): p is root or inside it. overlaps(p, q): one is under the other.
+# bend-guard: laws of paths. under(p, root): p is root or in it. overlaps(p, q): one is
+# under the other. Proven in PROOF.bend.
 
 import Base
 import ../../core/Types.bend as T
@@ -10,13 +10,13 @@ law under_refl:
   for +p: T.Path
   {Path.under(p, p) == True{} : Bool}
 
-# A child built from a rule's relative path is under its parent.
+# The path of a rule is in its project, whatever the rule says.
 law under_child:
   for +p: T.Path
   for x: String
   {Path.under(Path.child(p, x), p) == True{} : Bool}
 
-# Under a path that is under c means under c.
+# What is under b is under everything that b is under.
 law under_trans:
   for a: T.Path
   for b: T.Path
@@ -25,6 +25,7 @@ law under_trans:
   for +h2: {Path.under(b, c) == True{} : Bool}
   {Path.under(a, c) == True{} : Bool}
 
+# If p overlaps q, then q overlaps p.
 law overlaps_sym:
   for +a: T.Path
   for +b: T.Path
@@ -53,11 +54,40 @@ law ancestors_comparable:
   for +h2: {Path.under(p, b) == True{} : Bool}
   {Path.overlaps(a, b) == True{} : Bool}
 
-# A normalised path has no "", "." or ".." segments (over the whole normaliser).
+# A path that was read has no part that is empty, "." or "..". Path.norm looks for such parts
+# at its end, and a path that has one counts as not known.
 law norm_clean:
   for cwd: String
-  for home: String
+  for +home: String
   for raw: String
   for p: T.Path
   for h: {Path.norm(cwd, home, raw) == Some{p} : Maybe<&2, T.Path>}
   {Path.clean(p) == True{} : Bool}
+
+# rel names a place from the folder: it starts with no /, ~ or drive, and no part of it
+# is ".."
+def is_plain(xs: List<&2, String>) -> Bool:
+  match xs:
+    case Nil{}:
+      False{}
+    case +h <> t:
+      Bool.and(Bool.not(String.is_empty(h)), Bool.and(Bool.not(String.eq(h, "~")), Bool.not(Path.second_colon(h))))
+
+def no_up(xs: List<&2, String>) -> Bool:
+  match xs:
+    case Nil{}:
+      True{}
+    case h <> t:
+      Bool.and(Bool.not(Path.is_up(h)), no_up(t))
+
+# The path of a rule is read as the paths in a call are: from the folder p, the text rel
+# names the same place in a call as in a rule of the project p.
+law rule_path_as_read:
+  for +p: T.Path
+  for +rel: String
+  for +ux: Bool
+  for +home: Maybe<&2, T.Path>
+  for h1: {Path.bad(rel) == False{} : Bool}
+  for h2: {is_plain(Path.split(rel)) == True{} : Bool}
+  for h3: {no_up(Path.split(rel)) == True{} : Bool}
+  {Path.read(rel, ux, Some{p}, home) == Some{Path.child(p, rel)} : Maybe<&2, T.Path>}

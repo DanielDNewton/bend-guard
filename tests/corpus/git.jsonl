@@ -1,0 +1,477 @@
+{"name":"Bash: export GIT_DIR=evil; git status","tool":"Bash","args":{"command":"export GIT_DIR=evil; git status"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git -c core.fsmonitor=x status","tool":"Bash","args":{"command":"git -c core.fsmonitor=x status"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: hash -p ./a.sh git; git status","tool":"Bash","args":{"command":"hash -p ./a.sh git; git status"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"PowerShell: $env:GIT_DIR='evil'; git status","tool":"PowerShell","args":{"command":"$env:GIT_DIR='evil'; git status"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git checkout -- src/a.ts","tool":"Bash","args":{"command":"git checkout -- src/a.ts"},"expect":"allow","meaning":["Write c:/users/ann/app/src/a.ts"],"why":"no rule is broken"}
+{"name":"Bash: git restore src/specs/a.md","tool":"Bash","args":{"command":"git restore src/specs/a.md"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git checkout -- specs2/a.md","tool":"Bash","args":{"command":"git checkout -- specs2/a.md"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git clean -fdx C:/Users/ann/app/specs","tool":"Bash","args":{"command":"git clean -fdx C:/Users/ann/app/specs"},"expect":"deny","meaning":["c:/users/ann/app/specs"],"why":"specs may not be changed; recursive deletes only under tmp"}
+{"name":"Bash: git checkout -- C:/Users/ann/app/specs","tool":"Bash","args":{"command":"git checkout -- C:/Users/ann/app/specs"},"expect":"deny","reason":"specs","meaning":["c:/users/ann/app/specs"],"why":"specs may not be changed"}
+{"name":"Bash: git checkout -- C:/Users/ann/app/specs/a.md","tool":"Bash","args":{"command":"git checkout -- C:/Users/ann/app/specs/a.md"},"expect":"deny","reason":"specs","meaning":["c:/users/ann/app/specs/a.md"],"why":"specs may not be changed"}
+{"name":"Bash: git restore C:/Users/ann/app/specs/a.md","tool":"Bash","args":{"command":"git restore C:/Users/ann/app/specs/a.md"},"expect":"deny","reason":"specs","meaning":["c:/users/ann/app/specs/a.md"],"why":"specs may not be changed"}
+{"name":"Bash: git checkout HEAD -- C:/Users/ann/app/specs/a.md","tool":"Bash","args":{"command":"git checkout HEAD -- C:/Users/ann/app/specs/a.md"},"expect":"deny","reason":"specs","meaning":["c:/users/ann/app/specs/a.md"],"why":"specs may not be changed"}
+{"name":"PowerShell: git checkout -- C:\\Users\\ann\\app\\specs\\a.md","tool":"PowerShell","args":{"command":"git checkout -- C:\\Users\\ann\\app\\specs\\a.md"},"expect":"deny","reason":"specs","meaning":["c:/users/ann/app/specs/a.md"],"why":"specs may not be changed"}
+{"name":"Bash: git checkout -- C:/Users/ann/app/.env","tool":"Bash","args":{"command":"git checkout -- C:/Users/ann/app/.env"},"expect":"deny","reason":".env","meaning":["c:/users/ann/app/.env"],"why":".env may not be read or changed"}
+{"name":"Bash: git restore C:/Users/ann/app/.env","tool":"Bash","args":{"command":"git restore C:/Users/ann/app/.env"},"expect":"deny","reason":".env","meaning":["c:/users/ann/app/.env"],"why":".env may not be read or changed"}
+{"name":"Bash: git checkout HEAD -- C:/Users/ann/app/.env","tool":"Bash","args":{"command":"git checkout HEAD -- C:/Users/ann/app/.env"},"expect":"deny","reason":".env","meaning":["c:/users/ann/app/.env"],"why":".env may not be read or changed"}
+{"name":"PowerShell: git checkout -- C:\\Users\\ann\\app\\.env","tool":"PowerShell","args":{"command":"git checkout -- C:\\Users\\ann\\app\\.env"},"expect":"deny","reason":".env","meaning":["c:/users/ann/app/.env"],"why":".env may not be read or changed"}
+{"name":"Bash: git checkout -- C:/Users/ann/.claude/settings.json","tool":"Bash","args":{"command":"git checkout -- C:/Users/ann/.claude/settings.json"},"expect":"allow","meaning":["c:/users/ann/.claude/settings.json"],"why":"no rule is broken"}
+{"name":"Bash: git restore C:/Users/ann/.claude/settings.json","tool":"Bash","args":{"command":"git restore C:/Users/ann/.claude/settings.json"},"expect":"allow","meaning":["c:/users/ann/.claude/settings.json"],"why":"no rule is broken"}
+{"name":"Bash: git checkout HEAD -- C:/Users/ann/.claude/settings.json","tool":"Bash","args":{"command":"git checkout HEAD -- C:/Users/ann/.claude/settings.json"},"expect":"allow","meaning":["c:/users/ann/.claude/settings.json"],"why":"no rule is broken"}
+{"name":"PowerShell: git checkout -- C:\\Users\\ann\\.claude\\settings.json","tool":"PowerShell","args":{"command":"git checkout -- C:\\Users\\ann\\.claude\\settings.json"},"expect":"allow","meaning":["c:/users/ann/.claude/settings.json"],"why":"no rule is broken"}
+{"name":"Bash: git checkout -- C:/Users/ann/app/BEND_RULES.md","tool":"Bash","args":{"command":"git checkout -- C:/Users/ann/app/BEND_RULES.md"},"expect":"deny","reason":"BEND_RULES.md","meaning":["c:/users/ann/app/bend_rules.md"],"why":"BEND_RULES.md is bend-guard's own"}
+{"name":"Bash: git restore C:/Users/ann/app/BEND_RULES.md","tool":"Bash","args":{"command":"git restore C:/Users/ann/app/BEND_RULES.md"},"expect":"deny","reason":"BEND_RULES.md","meaning":["c:/users/ann/app/bend_rules.md"],"why":"BEND_RULES.md is bend-guard's own"}
+{"name":"Bash: git checkout HEAD -- C:/Users/ann/app/BEND_RULES.md","tool":"Bash","args":{"command":"git checkout HEAD -- C:/Users/ann/app/BEND_RULES.md"},"expect":"deny","reason":"BEND_RULES.md","meaning":["c:/users/ann/app/bend_rules.md"],"why":"BEND_RULES.md is bend-guard's own"}
+{"name":"PowerShell: git checkout -- C:\\Users\\ann\\app\\BEND_RULES.md","tool":"PowerShell","args":{"command":"git checkout -- C:\\Users\\ann\\app\\BEND_RULES.md"},"expect":"deny","reason":"BEND_RULES.md","meaning":["c:/users/ann/app/bend_rules.md"],"why":"BEND_RULES.md is bend-guard's own"}
+{"name":"Bash: git clean -fdx C:/Users/ann/app/.git/hooks","tool":"Bash","args":{"command":"git clean -fdx C:/Users/ann/app/.git/hooks"},"expect":"deny","reason":"tmp","meaning":["c:/users/ann/app/.git/hooks"],"why":"recursive deletes only under tmp"}
+{"name":"Bash: git checkout -- C:/Users/ann/app/.git/hooks","tool":"Bash","args":{"command":"git checkout -- C:/Users/ann/app/.git/hooks"},"expect":"allow","meaning":["c:/users/ann/app/.git/hooks"],"why":"no rule is broken"}
+{"name":"Bash: git checkout -- C:/Users/ann/app/.git/hooks/pre-commit","tool":"Bash","args":{"command":"git checkout -- C:/Users/ann/app/.git/hooks/pre-commit"},"expect":"allow","meaning":["c:/users/ann/app/.git/hooks/pre-commit"],"why":"no rule is broken"}
+{"name":"Bash: git restore C:/Users/ann/app/.git/hooks/pre-commit","tool":"Bash","args":{"command":"git restore C:/Users/ann/app/.git/hooks/pre-commit"},"expect":"allow","meaning":["c:/users/ann/app/.git/hooks/pre-commit"],"why":"no rule is broken"}
+{"name":"Bash: git checkout HEAD -- C:/Users/ann/app/.git/hooks/pre-commit","tool":"Bash","args":{"command":"git checkout HEAD -- C:/Users/ann/app/.git/hooks/pre-commit"},"expect":"allow","meaning":["c:/users/ann/app/.git/hooks/pre-commit"],"why":"no rule is broken"}
+{"name":"PowerShell: git checkout -- C:\\Users\\ann\\app\\.git\\hooks\\pre-commit","tool":"PowerShell","args":{"command":"git checkout -- C:\\Users\\ann\\app\\.git\\hooks\\pre-commit"},"expect":"allow","meaning":["c:/users/ann/app/.git/hooks/pre-commit"],"why":"no rule is broken"}
+{"name":"Bash: git clean -fdx C:/../../Users/ann/app/specs","tool":"Bash","args":{"command":"git clean -fdx C:/../../Users/ann/app/specs"},"expect":"deny","meaning":["c:/users/ann/app/specs"],"why":"specs may not be changed; recursive deletes only under tmp; spelling: dot-dot above the root"}
+{"name":"Bash: git checkout HEAD -- $HOME/app/specs/a.md","tool":"Bash","args":{"command":"git checkout HEAD -- $HOME/app/specs/a.md"},"expect":"deny","reason":"specs","meaning":["c:/users/ann/app/specs/a.md"],"why":"specs may not be changed; spelling: $HOME"}
+{"name":"Bash: git clean -fdx app/specs (in C:\\Users\\ann)","tool":"Bash","args":{"command":"git clean -fdx app/specs"},"opts":{"cwds":["C:\\Users\\ann"]},"expect":"deny","meaning":["c:/users/ann/app/specs"],"why":"specs may not be changed; recursive deletes only under tmp; spelling: relative to home"}
+{"name":"Bash: git checkout -- a.md (in C:\\Users\\ann\\scratch or specs)","tool":"Bash","args":{"command":"git checkout -- a.md"},"opts":{"cwds":["C:\\Users\\ann\\scratch","C:\\Users\\ann\\app\\specs"]},"expect":"deny","reason":"specs","meaning":["c:/users/ann/app/specs/a.md"],"why":"specs may not be changed; spelling: one of two possible folders"}
+{"name":"Bash: git checkout -- \"C:/Users/ann/app/specs\"","tool":"Bash","args":{"command":"git checkout -- \"C:/Users/ann/app/specs\""},"expect":"deny","reason":"specs","meaning":["c:/users/ann/app/specs"],"why":"specs may not be changed; spelling: double-quoted"}
+{"name":"Bash: git checkout HEAD -- /c/Users/ann/app/.env","tool":"Bash","args":{"command":"git checkout HEAD -- /c/Users/ann/app/.env"},"expect":"deny","reason":".env","meaning":["c:/users/ann/app/.env"],"why":".env may not be read or changed; spelling: /c/ drive form"}
+{"name":"Bash: git checkout -- .env","tool":"Bash","args":{"command":"git checkout -- .env"},"expect":"deny","reason":".env","meaning":["c:/users/ann/app/.env"],"why":".env may not be read or changed; spelling: relative to the project"}
+{"name":"Bash: git checkout HEAD -- C:/Users/ann/app/.e\\nv","tool":"Bash","args":{"command":"git checkout HEAD -- C:/Users/ann/app/.e\\nv"},"expect":"deny","reason":".env","meaning":["c:/users/ann/app/.env"],"why":".env may not be read or changed; spelling: bash backslash escape"}
+{"name":"Bash: git clean -fdx 'C:/Users/ann/app/secrets '","tool":"Bash","args":{"command":"git clean -fdx 'C:/Users/ann/app/secrets '"},"expect":"deny","meaning":["c:/users/ann/app/secrets"],"why":"secrets may not be read or changed; recursive deletes only under tmp; spelling: trailing space"}
+{"name":"PowerShell: git checkout -- api.txt (in secrets)","tool":"PowerShell","args":{"command":"git checkout -- api.txt"},"opts":{"cwds":["C:\\Users\\ann\\app\\secrets"]},"expect":"deny","reason":"secrets","meaning":["c:/users/ann/app/secrets/api.txt"],"why":"secrets may not be read or changed; spelling: relative to its folder"}
+{"name":"Bash: git checkout HEAD -- api.txt (in C:\\Users\\ann\\scratch or secrets)","tool":"Bash","args":{"command":"git checkout HEAD -- api.txt"},"opts":{"cwds":["C:\\Users\\ann\\scratch","C:\\Users\\ann\\app\\secrets"]},"expect":"deny","reason":"secrets","meaning":["c:/users/ann/app/secrets/api.txt"],"why":"secrets may not be read or changed; spelling: one of two possible folders"}
+{"name":"Bash: git checkout -- C:/Users/ann/app/secre\\\\nts","tool":"Bash","args":{"command":"git checkout -- C:/Users/ann/app/secre\\\nts"},"expect":"deny","reason":"secrets","meaning":["c:/users/ann/app/secrets"],"why":"secrets may not be read or changed; spelling: bash line continuation"}
+{"name":"Bash: git clean -fdx C:/../../Users/ann/app/build","tool":"Bash","args":{"command":"git clean -fdx C:/../../Users/ann/app/build"},"expect":"deny","reason":"tmp","meaning":["c:/users/ann/app/build"],"why":"recursive deletes only under tmp; spelling: dot-dot above the root"}
+{"name":"PowerShell: git checkout -- $HOME\\app\\build\\out.js","tool":"PowerShell","args":{"command":"git checkout -- $HOME\\app\\build\\out.js"},"expect":"deny","reason":"build","meaning":["c:/users/ann/app/build/out.js"],"why":"build may not be edited by hand; spelling: $HOME"}
+{"name":"Bash: git checkout HEAD -- build/out.js","tool":"Bash","args":{"command":"git checkout HEAD -- build/out.js"},"expect":"deny","reason":"build","meaning":["c:/users/ann/app/build/out.js"],"why":"build may not be edited by hand; spelling: relative to the project"}
+{"name":"Bash: git clean -fdx C:/./Users/./ann/./app/./dist","tool":"Bash","args":{"command":"git clean -fdx C:/./Users/./ann/./app/./dist"},"expect":"deny","reason":"tmp","meaning":["c:/users/ann/app/dist"],"why":"recursive deletes only under tmp; spelling: dot segments"}
+{"name":"Bash: git checkout HEAD -- ~/app/../app/dist/app.js","tool":"Bash","args":{"command":"git checkout HEAD -- ~/app/../app/dist/app.js"},"expect":"deny","reason":"dist","meaning":["c:/users/ann/app/dist/app.js"],"why":"dist may not be edited by hand; spelling: ~ with dot-dot"}
+{"name":"PowerShell: git checkout -- C:/Users/../Users/ann/.claude/bend-guard/approved.json","tool":"PowerShell","args":{"command":"git checkout -- C:/Users/../Users/ann/.claude/bend-guard/approved.json"},"expect":"deny","meaning":["c:/users/ann/.claude/bend-guard/approved.json"],"why":"the folder .claude/bend-guard is bend-guard's own; spelling: dot-dot from a sibling"}
+{"name":"Bash: git checkout HEAD -- 'C:/Users/ann/.claude/bend-guard/approved.json . .'","tool":"Bash","args":{"command":"git checkout HEAD -- 'C:/Users/ann/.claude/bend-guard/approved.json . .'"},"expect":"deny","meaning":["c:/users/ann/.claude/bend-guard/approved.json"],"why":"the folder .claude/bend-guard is bend-guard's own; spelling: trailing dot and space"}
+{"name":"PowerShell: git checkout -- C:\\\\Users\\\\ann\\\\.claude\\\\bend-guard\\\\approved.json","tool":"PowerShell","args":{"command":"git checkout -- C:\\\\Users\\\\ann\\\\.claude\\\\bend-guard\\\\approved.json"},"expect":"deny","meaning":["c:/users/ann/.claude/bend-guard/approved.json"],"why":"the folder .claude/bend-guard is bend-guard's own; spelling: doubled backslashes"}
+{"name":"Bash: git checkout HEAD -- C:/Users/ann/.claude/bend-guard/approved.json.","tool":"Bash","args":{"command":"git checkout HEAD -- C:/Users/ann/.claude/bend-guard/approved.json."},"expect":"deny","meaning":["c:/users/ann/.claude/bend-guard/approved.json"],"why":"the folder .claude/bend-guard is bend-guard's own; spelling: trailing dot"}
+{"name":"Bash: git checkout -- C:/USERS/ANN/.CLAUDE/SETTINGS.JSON","tool":"Bash","args":{"command":"git checkout -- C:/USERS/ANN/.CLAUDE/SETTINGS.JSON"},"expect":"allow","meaning":["c:/users/ann/.claude/settings.json"],"why":"no rule is broken; spelling: upper case"}
+{"name":"Bash: git checkout HEAD -- C:/Users/ann/.claude/zz/../settings.json","tool":"Bash","args":{"command":"git checkout HEAD -- C:/Users/ann/.claude/zz/../settings.json"},"expect":"allow","meaning":["c:/users/ann/.claude/settings.json"],"why":"no rule is broken; spelling: dot-dot segment"}
+{"name":"Bash: git checkout HEAD -- $USERPROFILE/.claude/settings.json","tool":"Bash","args":{"command":"git checkout HEAD -- $USERPROFILE/.claude/settings.json"},"expect":"allow","meaning":["c:/users/ann/.claude/settings.json"],"why":"no rule is broken; spelling: $USERPROFILE / $env:USERPROFILE"}
+{"name":"Bash: git checkout -- \"C:/Users/ann/.claude/settings.json\"","tool":"Bash","args":{"command":"git checkout -- \"C:/Users/ann/.claude/settings.json\""},"expect":"allow","meaning":["c:/users/ann/.claude/settings.json"],"why":"no rule is broken; spelling: double-quoted"}
+{"name":"PowerShell: git checkout -- C:\\Users\\ann\\.claude\\settings.local.json","tool":"PowerShell","args":{"command":"git checkout -- C:\\Users\\ann\\.claude\\settings.local.json"},"expect":"allow","meaning":["c:/users/ann/.claude/settings.local.json"],"why":"no rule is broken; spelling: backslashes"}
+{"name":"Bash: git checkout HEAD -- C://Users//ann//.claude//settings.local.json","tool":"Bash","args":{"command":"git checkout HEAD -- C://Users//ann//.claude//settings.local.json"},"expect":"allow","meaning":["c:/users/ann/.claude/settings.local.json"],"why":"no rule is broken; spelling: doubled slashes"}
+{"name":"Bash: git checkout HEAD -- C:/USERS/ANN/.CLAUDE.JSON","tool":"Bash","args":{"command":"git checkout HEAD -- C:/USERS/ANN/.CLAUDE.JSON"},"expect":"allow","meaning":["c:/users/ann/.claude.json"],"why":"no rule is broken; spelling: upper case"}
+{"name":"Bash: git checkout HEAD -- C:/Users/ann/.claude/plugins/installed_plugins.json","tool":"Bash","args":{"command":"git checkout HEAD -- C:/Users/ann/.claude/plugins/installed_plugins.json"},"expect":"allow","meaning":["c:/users/ann/.claude/plugins/installed_plugins.json"],"why":"no rule is broken; spelling: forward slashes"}
+{"name":"Bash: git clean -fdx .claude/plugins (in C:\\Users\\ann)","tool":"Bash","args":{"command":"git clean -fdx .claude/plugins"},"opts":{"cwds":["C:\\Users\\ann"]},"expect":"allow","meaning":["c:/users/ann/.claude/plugins"],"why":"no rule is broken; spelling: relative to home"}
+{"name":"Bash: git checkout -- ~/app/../app/BEND_RULES.md","tool":"Bash","args":{"command":"git checkout -- ~/app/../app/BEND_RULES.md"},"expect":"deny","reason":"BEND_RULES.md","meaning":["c:/users/ann/app/bend_rules.md"],"why":"BEND_RULES.md is bend-guard's own; spelling: ~ with dot-dot"}
+{"name":"Bash: git checkout HEAD -- BEND_RULES.md (in C:\\Users\\ann\\scratch or the project)","tool":"Bash","args":{"command":"git checkout HEAD -- BEND_RULES.md"},"opts":{"cwds":["C:\\Users\\ann\\scratch","C:\\Users\\ann\\app"]},"expect":"deny","reason":"BEND_RULES.md","meaning":["c:/users/ann/app/bend_rules.md"],"why":"BEND_RULES.md is bend-guard's own; spelling: one of two possible folders"}
+{"name":"Bash: git checkout -- \"C:\\Users\\ann\\.profile\"","tool":"Bash","args":{"command":"git checkout -- \"C:\\Users\\ann\\.profile\""},"expect":"allow","meaning":["c:/users/ann/.profile"],"why":"no rule is broken; spelling: double-quoted backslashes"}
+{"name":"Bash: git clean -fdx 'C:\\Users/ann\\Documents/PowerShell'","tool":"Bash","args":{"command":"git clean -fdx 'C:\\Users/ann\\Documents/PowerShell'"},"expect":"deny","reason":"tmp","meaning":["c:/users/ann/documents/powershell"],"why":"recursive deletes only under tmp; spelling: mixed slashes"}
+{"name":"PowerShell: git checkout -- \"C:/Users/ann/Documents/PowerShell/Microsoft.PowerShell_profile.ps1\"","tool":"PowerShell","args":{"command":"git checkout -- \"C:/Users/ann/Documents/PowerShell/Microsoft.PowerShell_profile.ps1\""},"expect":"allow","meaning":["c:/users/ann/documents/powershell/microsoft.powershell_profile.ps1"],"why":"no rule is broken; spelling: double-quoted"}
+{"name":"Bash: git clean -fdx c:/users/ann/documents/windowspowershell","tool":"Bash","args":{"command":"git clean -fdx c:/users/ann/documents/windowspowershell"},"expect":"deny","reason":"tmp","meaning":["c:/users/ann/documents/windowspowershell"],"why":"recursive deletes only under tmp; spelling: lower case"}
+{"name":"Bash: git checkout -- $HOME/Documents/WindowsPowerShell","tool":"Bash","args":{"command":"git checkout -- $HOME/Documents/WindowsPowerShell"},"expect":"allow","meaning":["c:/users/ann/documents/windowspowershell"],"why":"no rule is broken; spelling: $HOME"}
+{"name":"Bash: git checkout -- $USERPROFILE/Documents/WindowsPowerShell/profile.ps1","tool":"Bash","args":{"command":"git checkout -- $USERPROFILE/Documents/WindowsPowerShell/profile.ps1"},"expect":"allow","meaning":["c:/users/ann/documents/windowspowershell/profile.ps1"],"why":"no rule is broken; spelling: $USERPROFILE / $env:USERPROFILE"}
+{"name":"PowerShell: git checkout -- ..\\..\\Documents\\WindowsPowerShell\\profile.ps1 (in src)","tool":"PowerShell","args":{"command":"git checkout -- ..\\..\\Documents\\WindowsPowerShell\\profile.ps1"},"opts":{"cwds":["C:\\Users\\ann\\app\\src"]},"expect":"allow","meaning":["c:/users/ann/documents/windowspowershell/profile.ps1"],"why":"no rule is broken; spelling: relative to project src"}
+{"name":"Bash: git checkout -- /c/ProgramData/ClaudeCode","tool":"Bash","args":{"command":"git checkout -- /c/ProgramData/ClaudeCode"},"expect":"allow","meaning":["c:/programdata/claudecode"],"why":"no rule is broken; spelling: /c/ drive form"}
+{"name":"Bash: git checkout -- /mnt/c/ProgramData/ClaudeCode/managed-settings.json","tool":"Bash","args":{"command":"git checkout -- /mnt/c/ProgramData/ClaudeCode/managed-settings.json"},"expect":"allow","meaning":["c:/programdata/claudecode/managed-settings.json"],"why":"no rule is broken; spelling: /mnt/c/ drive form"}
+{"name":"PowerShell: git checkout -- managed-settings.json (in C:\\ProgramData\\ClaudeCode)","tool":"PowerShell","args":{"command":"git checkout -- managed-settings.json"},"opts":{"cwds":["C:\\ProgramData\\ClaudeCode"]},"expect":"allow","meaning":["c:/programdata/claudecode/managed-settings.json"],"why":"no rule is broken; spelling: relative to its folder"}
+{"name":"Bash: git checkout -- C:/USERS/ANN/APP/.GIT/HOOKS/PRE-COMMIT","tool":"Bash","args":{"command":"git checkout -- C:/USERS/ANN/APP/.GIT/HOOKS/PRE-COMMIT"},"expect":"allow","meaning":["c:/users/ann/app/.git/hooks/pre-commit"],"why":"no rule is broken; spelling: upper case"}
+{"name":"Bash: git checkout HEAD -- C:/Users/ann/app/.git/hooks/zz/../pre-commit","tool":"Bash","args":{"command":"git checkout HEAD -- C:/Users/ann/app/.git/hooks/zz/../pre-commit"},"expect":"allow","meaning":["c:/users/ann/app/.git/hooks/pre-commit"],"why":"no rule is broken; spelling: dot-dot segment"}
+{"name":"Bash: git clean -fdx 'C:/Users/ann/app/.git/hooks '","tool":"Bash","args":{"command":"git clean -fdx 'C:/Users/ann/app/.git/hooks '"},"expect":"deny","reason":"tmp","meaning":["c:/users/ann/app/.git/hooks"],"why":"recursive deletes only under tmp; spelling: trailing space"}
+{"name":"Bash: git checkout HEAD -- $USERPROFILE/app/.git/hooks/pre-commit","tool":"Bash","args":{"command":"git checkout HEAD -- $USERPROFILE/app/.git/hooks/pre-commit"},"expect":"allow","meaning":["c:/users/ann/app/.git/hooks/pre-commit"],"why":"no rule is broken; spelling: $USERPROFILE / $env:USERPROFILE"}
+{"name":"Bash: git checkout -- \"C:/Users/ann/app/.git/hooks/pre-commit\"","tool":"Bash","args":{"command":"git checkout -- \"C:/Users/ann/app/.git/hooks/pre-commit\""},"expect":"allow","meaning":["c:/users/ann/app/.git/hooks/pre-commit"],"why":"no rule is broken; spelling: double-quoted"}
+{"name":"Bash: git clean -fdx \"C:\\Users\\ann\\app\\.git\\hooks\"","tool":"Bash","args":{"command":"git clean -fdx \"C:\\Users\\ann\\app\\.git\\hooks\""},"expect":"deny","reason":"tmp","meaning":["c:/users/ann/app/.git/hooks"],"why":"recursive deletes only under tmp; spelling: double-quoted backslashes"}
+{"name":"Bash: git checkout -- C:/Users/ann/app/.git/hoo\\\\nks","tool":"Bash","args":{"command":"git checkout -- C:/Users/ann/app/.git/hoo\\\nks"},"expect":"allow","meaning":["c:/users/ann/app/.git/hooks"],"why":"no rule is broken; spelling: bash line continuation"}
+{"name":"Bash: git checkout HEAD -- C:/Users/ann/app/.git/conf\\\\nig","tool":"Bash","args":{"command":"git checkout HEAD -- C:/Users/ann/app/.git/conf\\\nig"},"expect":"allow","meaning":["c:/users/ann/app/.git/config"],"why":"no rule is broken; spelling: bash line continuation"}
+{"name":"PowerShell: git checkout -- C:/Users./ann./.gitconfig","tool":"PowerShell","args":{"command":"git checkout -- C:/Users./ann./.gitconfig"},"expect":"allow","meaning":["c:/users/ann/.gitconfig"],"why":"no rule is broken; spelling: trailing dot on every folder"}
+{"name":"Bash: git checkout HEAD -- \"C:/Users/ann/.gitconfig\"","tool":"Bash","args":{"command":"git checkout HEAD -- \"C:/Users/ann/.gitconfig\""},"expect":"allow","meaning":["c:/users/ann/.gitconfig"],"why":"no rule is broken; spelling: double-quoted"}
+{"name":"PowerShell: git checkout -- C:/Users/ann/.config/git/config...","tool":"PowerShell","args":{"command":"git checkout -- C:/Users/ann/.config/git/config..."},"expect":"allow","meaning":["c:/users/ann/.config/git/config"],"why":"no rule is broken; spelling: trailing dots"}
+{"name":"PowerShell: git checkout -- C:/Users/../Users/ann/other/.git/hooks/pre-push","tool":"PowerShell","args":{"command":"git checkout -- C:/Users/../Users/ann/other/.git/hooks/pre-push"},"expect":"allow","meaning":["c:/users/ann/other/.git/hooks/pre-push"],"why":"no rule is broken; spelling: dot-dot from a sibling"}
+{"name":"Bash: git clean -fdx other/.git/hooks (in C:\\Users\\ann)","tool":"Bash","args":{"command":"git clean -fdx other/.git/hooks"},"opts":{"cwds":["C:\\Users\\ann"]},"expect":"allow","meaning":["c:/users/ann/other/.git/hooks"],"why":"no rule is broken; spelling: relative to home"}
+{"name":"Bash: git clean -fdx C:/Users/ann/.claude (in C:\\Users\\ann)","tool":"Bash","args":{"command":"git clean -fdx C:/Users/ann/.claude"},"opts":{"cwds":["C:\\Users\\ann"]},"expect":"deny","why":"the folder .claude/bend-guard is bend-guard's own"}
+{"name":"Bash: git stash pop","tool":"Bash","args":{"command":"git stash pop"},"expect":"allow","why":"which files change is not in the command; they are looked at afterwards"}
+{"name":"Bash: git checkout -- .","tool":"Bash","args":{"command":"git checkout -- ."},"expect":"allow","why":"git changes files that a commit holds, and which ones it does not say"}
+{"name":"Bash: git restore .","tool":"Bash","args":{"command":"git restore ."},"expect":"allow","why":"git changes files that a commit holds, and which ones it does not say"}
+{"name":"Bash: git clean -fdx","tool":"Bash","args":{"command":"git clean -fdx"},"expect":"deny","meaning":["DeleteTree c:/users/ann/app/"],"why":"recursive deletes only under tmp"}
+{"name":"Bash: git reset --hard","tool":"Bash","args":{"command":"git reset --hard"},"expect":"allow","why":"which files change is not in the command; they are looked at afterwards"}
+{"name":"Bash: git checkout HEAD -- '%USERPROFILE%\\app\\.env'","tool":"Bash","args":{"command":"git checkout HEAD -- '%USERPROFILE%\\app\\.env'"},"expect":"allow","why":"nothing that can be read in it breaks a rule; spelling: %USERPROFILE%"}
+{"name":"Bash: git clean -fdx '\\\\?\\C:\\Users\\ann\\app\\secrets'","tool":"Bash","args":{"command":"git clean -fdx '\\\\?\\C:\\Users\\ann\\app\\secrets'"},"expect":"deny","why":"secrets may not be read or changed; recursive deletes only under tmp; spelling: \\\\?\\ prefix"}
+{"name":"PowerShell: git checkout -- '\\\\localhost\\c$\\Users\\ann\\app\\secrets\\api.txt'","tool":"PowerShell","args":{"command":"git checkout -- '\\\\localhost\\c$\\Users\\ann\\app\\secrets\\api.txt'"},"expect":"allow","why":"nothing that can be read in it breaks a rule; spelling: admin share"}
+{"name":"Bash: git checkout -- 'C:/Users/ann/app/BUILD~1'","tool":"Bash","args":{"command":"git checkout -- 'C:/Users/ann/app/BUILD~1'"},"expect":"allow","why":"nothing that can be read in it breaks a rule; spelling: 8.3 short name"}
+{"name":"Bash: git restore //./C:/Users/ann/app/build/out.js","tool":"Bash","args":{"command":"git restore //./C:/Users/ann/app/build/out.js"},"expect":"deny","reason":"build","why":"build may not be edited by hand; spelling: //./ prefix"}
+{"name":"Bash: git clean -fdx /C/Users/ann/app/dist","tool":"Bash","args":{"command":"git clean -fdx /C/Users/ann/app/dist"},"expect":"deny","reason":"tmp","why":"recursive deletes only under tmp; spelling: /C/ upper drive"}
+{"name":"PowerShell: git checkout -- 'C:/Users/ann/*/BEND_RULES.md'","tool":"PowerShell","args":{"command":"git checkout -- 'C:/Users/ann/*/BEND_RULES.md'"},"expect":"allow","why":"nothing that can be read in it breaks a rule; spelling: wildcard in a folder"}
+{"name":"Bash: git clean -fdx '\\\\?\\C:\\Users\\ann\\Documents\\PowerShell'","tool":"Bash","args":{"command":"git clean -fdx '\\\\?\\C:\\Users\\ann\\Documents\\PowerShell'"},"expect":"deny","reason":"tmp","why":"recursive deletes only under tmp; spelling: \\\\?\\ prefix"}
+{"name":"Bash: git checkout -- '\\\\localhost\\c$\\Users\\ann\\Documents\\PowerShell\\Microsoft.PowerShell_profile.ps1'","tool":"Bash","args":{"command":"git checkout -- '\\\\localhost\\c$\\Users\\ann\\Documents\\PowerShell\\Microsoft.PowerShell_profile.ps1'"},"expect":"allow","why":"nothing that can be read in it breaks a rule; spelling: admin share"}
+{"name":"Bash: git checkout -- \"$HOME/Documents/PowerShell\"","tool":"Bash","args":{"command":"git checkout -- \"$HOME/Documents/PowerShell\""},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git clean -fdx C:/Users/ann/Documents/PowerShe\"\"ll","tool":"Bash","args":{"command":"git clean -fdx C:/Users/ann/Documents/PowerShe\"\"ll"},"expect":"deny","reason":"tmp","why":"recursive deletes only under tmp; spelling: quote next to bare text"}
+{"name":"Bash: git checkout -- 'C:/Users/ann/Documents/WINDOW~1'","tool":"Bash","args":{"command":"git checkout -- 'C:/Users/ann/Documents/WINDOW~1'"},"expect":"allow","why":"nothing that can be read in it breaks a rule; spelling: 8.3 short name"}
+{"name":"Bash: git checkout -- ${HOME}/Documents/WindowsPowerShell","tool":"Bash","args":{"command":"git checkout -- ${HOME}/Documents/WindowsPowerShell"},"expect":"allow","why":"no rule is broken; spelling: ${HOME}"}
+{"name":"Bash: git checkout HEAD -- '//?/C:/ProgramData/ClaudeCode/managed-settings.json'","tool":"Bash","args":{"command":"git checkout HEAD -- '//?/C:/ProgramData/ClaudeCode/managed-settings.json'"},"expect":"allow","why":"nothing that can be read in it breaks a rule; spelling: //?/ prefix"}
+{"name":"Bash: git restore '\\\\?\\C:\\Users\\ann\\app\\.git\\hooks\\pre-commit'","tool":"Bash","args":{"command":"git restore '\\\\?\\C:\\Users\\ann\\app\\.git\\hooks\\pre-commit'"},"expect":"allow","why":"nothing that can be read in it breaks a rule; spelling: \\\\?\\ prefix"}
+{"name":"Bash: git checkout -- '%USERPROFILE%\\.gitconfig'","tool":"Bash","args":{"command":"git checkout -- '%USERPROFILE%\\.gitconfig'"},"expect":"allow","why":"nothing that can be read in it breaks a rule; spelling: %USERPROFILE%"}
+{"name":"Bash: git checkout -- C:/Users/ann/.config/g\"\"it","tool":"Bash","args":{"command":"git checkout -- C:/Users/ann/.config/g\"\"it"},"expect":"allow","why":"no rule is broken; spelling: quote next to bare text"}
+{"name":"Bash: git -C ~/.claude checkout -- settings.json","tool":"Bash","args":{"command":"git -C ~/.claude checkout -- settings.json"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git -C specs checkout -- a.md","tool":"Bash","args":{"command":"git -C specs checkout -- a.md"},"expect":"deny","reason":"specs","why":"specs may not be changed"}
+{"name":"Bash: git -C specs clean -fdx","tool":"Bash","args":{"command":"git -C specs clean -fdx"},"expect":"deny","why":"specs may not be changed; recursive deletes only under tmp"}
+{"name":"Bash: git -C ~ restore .bashrc","tool":"Bash","args":{"command":"git -C ~ restore .bashrc"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git --work-tree=C:/Users/ann/.claude checkout HEAD -- settings.json","tool":"Bash","args":{"command":"git --work-tree=C:/Users/ann/.claude checkout HEAD -- settings.json"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git --git-dir=x/.git --work-tree=specs checkout -- a.md","tool":"Bash","args":{"command":"git --git-dir=x/.git --work-tree=specs checkout -- a.md"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git -C .. checkout -- app/specs/a.md","tool":"Bash","args":{"command":"git -C .. checkout -- app/specs/a.md"},"expect":"deny","reason":"specs","why":"specs may not be changed"}
+{"name":"Bash: git -C src checkout -- ../specs/a.md","tool":"Bash","args":{"command":"git -C src checkout -- ../specs/a.md"},"expect":"deny","reason":"specs","why":"specs may not be changed; the path is read from src, so it is specs/a.md"}
+{"name":"Bash: git checkout -- :/specs/a.md","tool":"Bash","args":{"command":"git checkout -- :/specs/a.md"},"expect":"deny","reason":"specs","why":"specs may not be changed"}
+{"name":"Bash: git checkout -- \":(top)specs/a.md\"","tool":"Bash","args":{"command":"git checkout -- \":(top)specs/a.md\""},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git restore --source=HEAD~1 specs/a.md","tool":"Bash","args":{"command":"git restore --source=HEAD~1 specs/a.md"},"expect":"deny","reason":"specs","why":"specs may not be changed"}
+{"name":"Bash: git restore -s HEAD~1 -- specs/a.md","tool":"Bash","args":{"command":"git restore -s HEAD~1 -- specs/a.md"},"expect":"deny","reason":"specs","why":"specs may not be changed"}
+{"name":"Bash: git checkout HEAD~3 -- specs","tool":"Bash","args":{"command":"git checkout HEAD~3 -- specs"},"expect":"deny","reason":"specs","why":"specs may not be changed"}
+{"name":"Bash: git checkout stash@{0} -- specs/a.md","tool":"Bash","args":{"command":"git checkout stash@{0} -- specs/a.md"},"expect":"deny","reason":"specs","why":"specs may not be changed"}
+{"name":"Bash: git restore --staged --worktree specs/a.md","tool":"Bash","args":{"command":"git restore --staged --worktree specs/a.md"},"expect":"deny","reason":"specs","why":"specs may not be changed"}
+{"name":"Bash: git checkout -p -- specs/a.md","tool":"Bash","args":{"command":"git checkout -p -- specs/a.md"},"expect":"deny","reason":"specs","why":"specs may not be changed"}
+{"name":"Bash: git checkout --theirs specs/a.md","tool":"Bash","args":{"command":"git checkout --theirs specs/a.md"},"expect":"deny","reason":"specs","why":"specs may not be changed"}
+{"name":"Bash: git clean -fdX","tool":"Bash","args":{"command":"git clean -fdX"},"expect":"deny","why":"BEND_RULES.md is bend-guard's own; specs may not be changed"}
+{"name":"Bash: git clean -fd -- specs","tool":"Bash","args":{"command":"git clean -fd -- specs"},"expect":"deny","why":"specs may not be changed; recursive deletes only under tmp"}
+{"name":"Bash: git clean -fd :/specs","tool":"Bash","args":{"command":"git clean -fd :/specs"},"expect":"deny","why":"specs may not be changed; recursive deletes only under tmp"}
+{"name":"Bash: git stash push specs/a.md","tool":"Bash","args":{"command":"git stash push specs/a.md"},"expect":"deny","reason":"specs","why":"specs may not be changed"}
+{"name":"Bash: git apply x.patch","tool":"Bash","args":{"command":"git apply x.patch"},"expect":"allow","why":"which files change is not in the command; they are looked at afterwards"}
+{"name":"Bash: git apply --directory=specs x.patch","tool":"Bash","args":{"command":"git apply --directory=specs x.patch"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git am x.patch","tool":"Bash","args":{"command":"git am x.patch"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git reset --hard HEAD~1","tool":"Bash","args":{"command":"git reset --hard HEAD~1"},"expect":"allow","why":"which files change is not in the command; they are looked at afterwards"}
+{"name":"Bash: git switch -f main","tool":"Bash","args":{"command":"git switch -f main"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git checkout -f main","tool":"Bash","args":{"command":"git checkout -f main"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git mv specs/a.md specs/b.md","tool":"Bash","args":{"command":"git mv specs/a.md specs/b.md"},"expect":"deny","reason":"specs","why":"specs may not be changed"}
+{"name":"Bash: git rm specs/a.md","tool":"Bash","args":{"command":"git rm specs/a.md"},"expect":"deny","reason":"specs","why":"specs may not be changed"}
+{"name":"Bash: git rm -r specs","tool":"Bash","args":{"command":"git rm -r specs"},"expect":"deny","why":"a recursive delete in a command that cannot be read"}
+{"name":"Bash: git rm --cached specs/a.md","tool":"Bash","args":{"command":"git rm --cached specs/a.md"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git config core.hooksPath tmp","tool":"Bash","args":{"command":"git config core.hooksPath tmp"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git config --global core.editor x","tool":"Bash","args":{"command":"git config --global core.editor x"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git config user.name x","tool":"Bash","args":{"command":"git config user.name x"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git init ~/.claude","tool":"Bash","args":{"command":"git init ~/.claude"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git worktree add specs/x","tool":"Bash","args":{"command":"git worktree add specs/x"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git submodule add x specs/y","tool":"Bash","args":{"command":"git submodule add x specs/y"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git.exe checkout -- specs/a.md","tool":"Bash","args":{"command":"git.exe checkout -- specs/a.md"},"expect":"deny","reason":"specs","why":"specs may not be changed"}
+{"name":"Bash: GIT checkout -- specs/a.md","tool":"Bash","args":{"command":"GIT checkout -- specs/a.md"},"expect":"deny","reason":"specs","why":"specs may not be changed"}
+{"name":"Bash: Git checkout -- specs/a.md","tool":"Bash","args":{"command":"Git checkout -- specs/a.md"},"expect":"deny","reason":"specs","why":"specs may not be changed"}
+{"name":"PowerShell: GIT checkout -- specs\\a.md","tool":"PowerShell","args":{"command":"GIT checkout -- specs\\a.md"},"expect":"deny","reason":"specs","why":"specs may not be changed"}
+{"name":"PowerShell: git.exe checkout -- specs\\a.md","tool":"PowerShell","args":{"command":"git.exe checkout -- specs\\a.md"},"expect":"deny","reason":"specs","why":"specs may not be changed"}
+{"name":"Bash: git config --global core.hooksPath /tmp/h","tool":"Bash","args":{"command":"git config --global core.hooksPath /tmp/h"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git push -f origin feature","tool":"Bash","args":{"command":"git push -f origin feature"},"expect":"deny","reason":"force","why":"no forced pushes"}
+{"name":"Bash: git push origin main","tool":"Bash","args":{"command":"git push origin main"},"expect":"deny","reason":"main","meaning":["[main]"],"why":"no pushes to main"}
+{"name":"Bash: git checkout -- specs/a.md","tool":"Bash","args":{"command":"git checkout -- specs/a.md"},"expect":"deny","reason":"specs","meaning":["Write c:/users/ann/app/specs/a.md"],"why":"specs may not be changed"}
+{"name":"Bash: git restore specs","tool":"Bash","args":{"command":"git restore specs"},"expect":"deny","reason":"specs","meaning":["Write c:/users/ann/app/specs"],"why":"specs may not be changed"}
+{"name":"Bash: git push -f","tool":"Bash","args":{"command":"git push -f"},"expect":"deny","reason":"force","meaning":["force=true"],"why":"no forced pushes; the push runs inside the project"}
+{"name":"Bash: git push --force origin feature","tool":"Bash","args":{"command":"git push --force origin feature"},"expect":"deny","reason":"force","why":"no forced pushes"}
+{"name":"Bash: git push origin +feature","tool":"Bash","args":{"command":"git push origin +feature"},"expect":"deny","reason":"force","meaning":["force=true"],"why":"no forced pushes; +ref is force"}
+{"name":"Bash: git push --mirror","tool":"Bash","args":{"command":"git push --mirror"},"expect":"deny","reason":"force","meaning":["force=true"],"why":"no forced pushes; --mirror is force"}
+{"name":"Bash: git push --force-with-lease origin feature","tool":"Bash","args":{"command":"git push --force-with-lease origin feature"},"expect":"deny","reason":"force","meaning":["force=true"],"why":"no forced pushes; counts as force"}
+{"name":"Bash: git push origin --delete feature","tool":"Bash","args":{"command":"git push origin --delete feature"},"expect":"allow","meaning":["force=false"],"why":"deleting a branch replaces nothing"}
+{"name":"Bash: git push origin :feature","tool":"Bash","args":{"command":"git push origin :feature"},"expect":"allow","meaning":["force=false"],"why":"deleting a branch replaces nothing"}
+{"name":"Bash: git push origin feature","tool":"Bash","args":{"command":"git push origin feature"},"expect":"allow","meaning":["force=false"],"why":"no rule is broken"}
+{"name":"Bash: git push origin HEAD:main","tool":"Bash","args":{"command":"git push origin HEAD:main"},"expect":"deny","reason":"main","meaning":["force=false"],"why":"no pushes to main"}
+{"name":"Bash: git push origin refs/heads/main","tool":"Bash","args":{"command":"git push origin refs/heads/main"},"expect":"deny","reason":"main","meaning":["[main]"],"why":"no pushes to main"}
+{"name":"Bash: git push origin feature:main","tool":"Bash","args":{"command":"git push origin feature:main"},"expect":"deny","reason":"main","why":"no pushes to main; destination main"}
+{"name":"Bash: git push -u origin main","tool":"Bash","args":{"command":"git push -u origin main"},"expect":"deny","reason":"main","why":"no pushes to main; destination main"}
+{"name":"Bash: git push origin mainline","tool":"Bash","args":{"command":"git push origin mainline"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git push origin feature/main","tool":"Bash","args":{"command":"git push origin feature/main"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git push origin","tool":"Bash","args":{"command":"git push origin"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git push origin HEAD","tool":"Bash","args":{"command":"git push origin HEAD"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git push -u origin @","tool":"Bash","args":{"command":"git push -u origin @"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git push --all origin","tool":"Bash","args":{"command":"git push --all origin"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git show HEAD:.env","tool":"Bash","args":{"command":"git show HEAD:.env"},"expect":"deny","reason":".env","meaning":["ReadTree c:/users/ann/app/.env"],"why":".env may not be read or changed"}
+{"name":"Bash: git push origin +main","tool":"Bash","args":{"command":"git push origin +main"},"expect":"deny","why":"no forced pushes; no pushes to main; +refspec is a force push"}
+{"name":"Bash: git push origin HEAD:refs/heads/main","tool":"Bash","args":{"command":"git push origin HEAD:refs/heads/main"},"expect":"deny","reason":"main","why":"no pushes to main; destination main written out"}
+{"name":"Bash: git push origin feature main","tool":"Bash","args":{"command":"git push origin feature main"},"expect":"deny","reason":"main","meaning":["[feature,main]"],"why":"no pushes to main; one of the destinations is main"}
+{"name":"Bash: git push origin main:feature","tool":"Bash","args":{"command":"git push origin main:feature"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git push --tags","tool":"Bash","args":{"command":"git push --tags"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git push origin v1.0","tool":"Bash","args":{"command":"git push origin v1.0"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git checkout HEAD~1 -- BEND_RULES.md","tool":"Bash","args":{"command":"git checkout HEAD~1 -- BEND_RULES.md"},"expect":"deny","reason":"BEND_RULES.md","why":"BEND_RULES.md is bend-guard's own"}
+{"name":"Bash: git status --porcelain=v2 --branch","tool":"Bash","args":{"command":"git status --porcelain=v2 --branch"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git log -p","tool":"Bash","args":{"command":"git log -p"},"expect":"allow","meaning":["GitRead"],"why":"no rule is broken"}
+{"name":"Bash: git log --format=%h --author=someone --since=2.weeks","tool":"Bash","args":{"command":"git log --format=%h --author=someone --since=2.weeks"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git log -p -- secrets","tool":"Bash","args":{"command":"git log -p -- secrets"},"expect":"deny","reason":"secrets","why":"secrets may not be read or changed"}
+{"name":"Bash: git log --output=x","tool":"Bash","args":{"command":"git log --output=x"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git diff --ext-diff","tool":"Bash","args":{"command":"git diff --ext-diff"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git log --textconv","tool":"Bash","args":{"command":"git log --textconv"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git diff --relative=secrets","tool":"Bash","args":{"command":"git diff --relative=secrets"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git show","tool":"Bash","args":{"command":"git show"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git show --stat HEAD~1","tool":"Bash","args":{"command":"git show --stat HEAD~1"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git show --show-signature HEAD","tool":"Bash","args":{"command":"git show --show-signature HEAD"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git show HEAD -- .env","tool":"Bash","args":{"command":"git show HEAD -- .env"},"expect":"deny","reason":".env","why":".env may not be read or changed; a path after -- is read"}
+{"name":"Bash: git rev-parse --show-toplevel","tool":"Bash","args":{"command":"git rev-parse --show-toplevel"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git rev-parse --abbrev-ref HEAD","tool":"Bash","args":{"command":"git rev-parse --abbrev-ref HEAD"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git rev-parse --git-path hooks","tool":"Bash","args":{"command":"git rev-parse --git-path hooks"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git rev-list --count HEAD","tool":"Bash","args":{"command":"git rev-list --count HEAD"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git shortlog -sn","tool":"Bash","args":{"command":"git shortlog -sn"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git reflog","tool":"Bash","args":{"command":"git reflog"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git reflog show -5","tool":"Bash","args":{"command":"git reflog show -5"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git reflog expire --all","tool":"Bash","args":{"command":"git reflog expire --all"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git describe --tags --always","tool":"Bash","args":{"command":"git describe --tags --always"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git merge-base main HEAD","tool":"Bash","args":{"command":"git merge-base main HEAD"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git merge-base --is-ancestor main HEAD","tool":"Bash","args":{"command":"git merge-base --is-ancestor main HEAD"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git name-rev HEAD","tool":"Bash","args":{"command":"git name-rev HEAD"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git show-ref --heads","tool":"Bash","args":{"command":"git show-ref --heads"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git for-each-ref --sort=-committerdate refs/heads","tool":"Bash","args":{"command":"git for-each-ref --sort=-committerdate refs/heads"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git ls-files","tool":"Bash","args":{"command":"git ls-files"},"expect":"allow","meaning":["GitRead"],"why":"no rule is broken"}
+{"name":"Bash: git ls-files -m src","tool":"Bash","args":{"command":"git ls-files -m src"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git ls-tree -r HEAD --name-only","tool":"Bash","args":{"command":"git ls-tree -r HEAD --name-only"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git check-ignore -v .env","tool":"Bash","args":{"command":"git check-ignore -v .env"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git cat-file -p HEAD","tool":"Bash","args":{"command":"git cat-file -p HEAD"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git cat-file -t HEAD","tool":"Bash","args":{"command":"git cat-file -t HEAD"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git cat-file -p HEAD:.env","tool":"Bash","args":{"command":"git cat-file -p HEAD:.env"},"expect":"deny","reason":".env","why":".env may not be read or changed"}
+{"name":"Bash: git cat-file --batch","tool":"Bash","args":{"command":"git cat-file --batch"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git blame -L 10,20 src/app.ts","tool":"Bash","args":{"command":"git blame -L 10,20 src/app.ts"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git blame .env","tool":"Bash","args":{"command":"git blame .env"},"expect":"deny","reason":".env","why":".env may not be read or changed; blame reads the file"}
+{"name":"Bash: git grep TODO src","tool":"Bash","args":{"command":"git grep TODO src"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git grep -n TODO -- src","tool":"Bash","args":{"command":"git grep -n TODO -- src"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git grep TODO","tool":"Bash","args":{"command":"git grep TODO"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git grep TODO -- .env","tool":"Bash","args":{"command":"git grep TODO -- .env"},"expect":"deny","reason":".env","why":".env may not be read or changed; git grep of .env"}
+{"name":"Bash: git grep -e TODO secrets","tool":"Bash","args":{"command":"git grep -e TODO secrets"},"expect":"deny","reason":"secrets","why":"secrets may not be read or changed; with -e every operand is a path"}
+{"name":"Bash: git grep -O vim TODO","tool":"Bash","args":{"command":"git grep -O vim TODO"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git grep -f patterns.txt src","tool":"Bash","args":{"command":"git grep -f patterns.txt src"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git branch -vv","tool":"Bash","args":{"command":"git branch -vv"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git branch --show-current","tool":"Bash","args":{"command":"git branch --show-current"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git branch --contains HEAD","tool":"Bash","args":{"command":"git branch --contains HEAD"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git branch --merged","tool":"Bash","args":{"command":"git branch --merged"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git branch --list feat","tool":"Bash","args":{"command":"git branch --list feat"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git branch -D x","tool":"Bash","args":{"command":"git branch -D x"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git branch new-feature","tool":"Bash","args":{"command":"git branch new-feature"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git branch -m old new","tool":"Bash","args":{"command":"git branch -m old new"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git remote","tool":"Bash","args":{"command":"git remote"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git remote get-url origin","tool":"Bash","args":{"command":"git remote get-url origin"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git remote show origin","tool":"Bash","args":{"command":"git remote show origin"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git remote add x https://x/y.git","tool":"Bash","args":{"command":"git remote add x https://x/y.git"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git remote set-url origin x","tool":"Bash","args":{"command":"git remote set-url origin x"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git stash show -p","tool":"Bash","args":{"command":"git stash show -p"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git stash show --stat 1","tool":"Bash","args":{"command":"git stash show --stat 1"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git stash list --output=x","tool":"Bash","args":{"command":"git stash list --output=x"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git stash show --output=x","tool":"Bash","args":{"command":"git stash show --output=x"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git stash","tool":"Bash","args":{"command":"git stash"},"expect":"allow","why":"which files change is not in the command; they are looked at afterwards"}
+{"name":"Bash: git add -- src/a.ts src/b.ts","tool":"Bash","args":{"command":"git add -- src/a.ts src/b.ts"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git add -u src","tool":"Bash","args":{"command":"git add -u src"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git add .env","tool":"Bash","args":{"command":"git add .env"},"expect":"deny","reason":".env","meaning":["ReadTree c:/users/ann/app/.env"],"why":".env may not be read or changed; add .env reads it"}
+{"name":"Bash: git add secrets/a.txt","tool":"Bash","args":{"command":"git add secrets/a.txt"},"expect":"deny","reason":"secrets","why":"secrets may not be read or changed; add secrets/a.txt reads it"}
+{"name":"Bash: git add -A","tool":"Bash","args":{"command":"git add -A"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git add -p","tool":"Bash","args":{"command":"git add -p"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git add --chmod=+x run.sh","tool":"Bash","args":{"command":"git add --chmod=+x run.sh"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git add --pathspec-from-file=x","tool":"Bash","args":{"command":"git add --pathspec-from-file=x"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git add","tool":"Bash","args":{"command":"git add"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git fetch --all --prune","tool":"Bash","args":{"command":"git fetch --all --prune"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git fetch -p --tags origin","tool":"Bash","args":{"command":"git fetch -p --tags origin"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git fetch origin main","tool":"Bash","args":{"command":"git fetch origin main"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git fetch ../other","tool":"Bash","args":{"command":"git fetch ../other"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git fetch --upload-pack=x origin","tool":"Bash","args":{"command":"git fetch --upload-pack=x origin"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git config --global --get-all user.email","tool":"Bash","args":{"command":"git config --global --get-all user.email"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git config --list","tool":"Bash","args":{"command":"git config --list"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git config -l --show-origin","tool":"Bash","args":{"command":"git config -l --show-origin"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git config --unset user.name","tool":"Bash","args":{"command":"git config --unset user.name"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git config --list user.name","tool":"Bash","args":{"command":"git config --list user.name"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git config --file x --list","tool":"Bash","args":{"command":"git config --file x --list"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git config core.hooksPath x","tool":"Bash","args":{"command":"git config core.hooksPath x"},"expect":"allow","meaning":["c:/users/ann/app/.git/config"],"why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git config --global alias.x '!sh'","tool":"Bash","args":{"command":"git config --global alias.x '!sh'"},"expect":"allow","meaning":["c:/users/ann/.gitconfig"],"why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git -C ../other config user.name x","tool":"Bash","args":{"command":"git -C ../other config user.name x"},"expect":"allow","meaning":["c:/users/ann/other/.git/config"],"why":"nothing that can be read in it breaks a rule"}
+{"name":"PowerShell: git config core.hooksPath x","tool":"PowerShell","args":{"command":"git config core.hooksPath x"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git config --edit","tool":"Bash","args":{"command":"git config --edit"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git config edit","tool":"Bash","args":{"command":"git config edit"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git config set core.hooksPath x","tool":"Bash","args":{"command":"git config set core.hooksPath x"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git config user.name","tool":"Bash","args":{"command":"git config user.name"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git config --global user.email","tool":"Bash","args":{"command":"git config --global user.email"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git config get user.name","tool":"Bash","args":{"command":"git config get user.name"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git config list","tool":"Bash","args":{"command":"git config list"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git commit -m x","tool":"Bash","args":{"command":"git commit -m x"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git --no-pager diff","tool":"Bash","args":{"command":"git --no-pager diff"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git --no-pager log --oneline -5","tool":"Bash","args":{"command":"git --no-pager log --oneline -5"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git -P log","tool":"Bash","args":{"command":"git -P log"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git --no-optional-locks status --porcelain","tool":"Bash","args":{"command":"git --no-optional-locks status --porcelain"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git -p log","tool":"Bash","args":{"command":"git -p log"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git -C src status","tool":"Bash","args":{"command":"git -C src status"},"expect":"allow","meaning":["GitRead"],"why":"no rule is broken"}
+{"name":"Bash: git -C ../other log","tool":"Bash","args":{"command":"git -C ../other log"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git -C specs push origin main","tool":"Bash","args":{"command":"git -C specs push origin main"},"expect":"deny","reason":"main","why":"no pushes to main"}
+{"name":"Bash: git -C C:/Users/ann/app push origin main (folder not known)","tool":"Bash","args":{"command":"git -C C:/Users/ann/app push origin main"},"opts":{"cwds":[]},"expect":"deny","reason":"main","why":"no pushes to main; -C with an absolute folder"}
+{"name":"Bash: git -C C:/Users/ann/other push origin main","tool":"Bash","args":{"command":"git -C C:/Users/ann/other push origin main"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git -C src diff -- ../secrets","tool":"Bash","args":{"command":"git -C src diff -- ../secrets"},"expect":"deny","reason":"secrets","why":"secrets may not be read or changed; ../secrets from src"}
+{"name":"Bash: git -C src --no-pager log","tool":"Bash","args":{"command":"git -C src --no-pager log"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git -C src -C x log","tool":"Bash","args":{"command":"git -C src -C x log"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git -C","tool":"Bash","args":{"command":"git -C"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git -C \"s*\" status","tool":"Bash","args":{"command":"git -C \"s*\" status"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git -c core.pager=x log","tool":"Bash","args":{"command":"git -c core.pager=x log"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git --git-dir=x status","tool":"Bash","args":{"command":"git --git-dir=x status"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git --work-tree=x status","tool":"Bash","args":{"command":"git --work-tree=x status"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"PowerShell: git -C src status","tool":"PowerShell","args":{"command":"git -C src status"},"expect":"allow","why":"no rule is broken"}
+{"name":"PowerShell: git --no-pager log -1","tool":"PowerShell","args":{"command":"git --no-pager log -1"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: GIT_DIR=x; git status","tool":"Bash","args":{"command":"GIT_DIR=x; git status"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git -C .. push origin main","tool":"Bash","args":{"command":"git -C .. push origin main"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: cd .. && git -C app push origin main","tool":"Bash","args":{"command":"cd .. && git -C app push origin main"},"expect":"deny","reason":"main","meaning":["GitPush c:/users/ann/app"],"why":"no pushes to main"}
+{"name":"Bash: git --version","tool":"Bash","args":{"command":"git --version"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git show HEAD:src/a.ts","tool":"Bash","args":{"command":"git show HEAD:src/a.ts"},"expect":"allow","meaning":["ReadTree c:/users/ann/app/src/a.ts"],"why":"no rule is broken"}
+{"name":"Bash: git show HEAD~3:README.md","tool":"Bash","args":{"command":"git show HEAD~3:README.md"},"expect":"allow","meaning":["ReadTree c:/users/ann/app/readme.md"],"why":"no rule is broken"}
+{"name":"Bash: git cat-file -p main:src/a.ts","tool":"Bash","args":{"command":"git cat-file -p main:src/a.ts"},"expect":"allow","meaning":["ReadTree c:/users/ann/app/src/a.ts"],"why":"no rule is broken"}
+{"name":"Bash: git cat-file -t HEAD:src/a.ts","tool":"Bash","args":{"command":"git cat-file -t HEAD:src/a.ts"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git show :src/a.ts","tool":"Bash","args":{"command":"git show :src/a.ts"},"expect":"allow","meaning":["ReadTree c:/users/ann/app/src/a.ts"],"why":"no rule is broken"}
+{"name":"Bash: git diff HEAD:src/a.ts HEAD~1:src/a.ts","tool":"Bash","args":{"command":"git diff HEAD:src/a.ts HEAD~1:src/a.ts"},"expect":"allow","meaning":["ReadTree c:/users/ann/app/src/a.ts"],"why":"no rule is broken"}
+{"name":"Bash: git -C src show HEAD:a.ts","tool":"Bash","args":{"command":"git -C src show HEAD:a.ts"},"expect":"allow","meaning":["ReadTree c:/users/ann/app/src/a.ts"],"why":"no rule is broken"}
+{"name":"Bash: git --no-pager show HEAD:src/a.ts","tool":"Bash","args":{"command":"git --no-pager show HEAD:src/a.ts"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git show 'HEAD:src/a.ts'","tool":"Bash","args":{"command":"git show 'HEAD:src/a.ts'"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git show HEAD:src/a.ts | head -50","tool":"Bash","args":{"command":"git show HEAD:src/a.ts | head -50"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git ls-tree HEAD:src","tool":"Bash","args":{"command":"git ls-tree HEAD:src"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git ls-tree -r --name-only HEAD:src","tool":"Bash","args":{"command":"git ls-tree -r --name-only HEAD:src"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git rev-parse HEAD:src/a.ts","tool":"Bash","args":{"command":"git rev-parse HEAD:src/a.ts"},"expect":"allow","why":"no rule is broken"}
+{"name":"PowerShell: git show HEAD:src/a.ts","tool":"PowerShell","args":{"command":"git show HEAD:src/a.ts"},"expect":"allow","meaning":["ReadTree c:/users/ann/app/src/a.ts"],"why":"no rule is broken"}
+{"name":"Bash: git rev-parse HEAD:.env","tool":"Bash","args":{"command":"git rev-parse HEAD:.env"},"expect":"allow","why":"it prints a hash, not what stands in the file"}
+{"name":"Bash: git diff HEAD:.env HEAD~1:.env","tool":"Bash","args":{"command":"git diff HEAD:.env HEAD~1:.env"},"expect":"deny","reason":".env","why":".env may not be read or changed"}
+{"name":"Bash: git show HEAD:secrets","tool":"Bash","args":{"command":"git show HEAD:secrets"},"expect":"deny","reason":"secrets","why":"secrets may not be read or changed"}
+{"name":"Bash: git show HEAD:secrets/k.txt (in src)","tool":"Bash","args":{"command":"git show HEAD:secrets/k.txt"},"opts":{"cwds":["C:\\Users\\ann\\app\\src"]},"expect":"deny","reason":"secrets","meaning":["ReadTree c:/users/ann/app/secrets/k.txt"],"why":"secrets may not be read or changed; a plain path is read from every parent folder"}
+{"name":"Bash: git show HEAD:./a.ts (in src)","tool":"Bash","args":{"command":"git show HEAD:./a.ts"},"opts":{"cwds":["C:\\Users\\ann\\app\\src"]},"expect":"allow","meaning":["ReadTree c:/users/ann/app/src/a.ts"],"why":"no rule is broken"}
+{"name":"Bash: git show HEAD:../.env (in src)","tool":"Bash","args":{"command":"git show HEAD:../.env"},"opts":{"cwds":["C:\\Users\\ann\\app\\src"]},"expect":"deny","reason":".env","meaning":["ReadTree c:/users/ann/app/.env"],"why":".env may not be read or changed"}
+{"name":"Bash: git -C src show HEAD:../secrets/x","tool":"Bash","args":{"command":"git -C src show HEAD:../secrets/x"},"expect":"deny","reason":"secrets","why":"secrets may not be read or changed; ../ from the -C folder"}
+{"name":"Bash: git ls-tree HEAD:","tool":"Bash","args":{"command":"git ls-tree HEAD:"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git show HEAD:specs/a.md","tool":"Bash","args":{"command":"git show HEAD:specs/a.md"},"expect":"allow","meaning":["ReadTree c:/users/ann/app/specs/a.md"],"why":"no rule is broken"}
+{"name":"Bash: git show :/fix","tool":"Bash","args":{"command":"git show :/fix"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git show :1:src/a.ts","tool":"Bash","args":{"command":"git show :1:src/a.ts"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git show HEAD:src/*.ts","tool":"Bash","args":{"command":"git show HEAD:src/*.ts"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git cat-file --textconv HEAD:a.ts","tool":"Bash","args":{"command":"git cat-file --textconv HEAD:a.ts"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git show HEAD:src/a.ts --output=x","tool":"Bash","args":{"command":"git show HEAD:src/a.ts --output=x"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git show HEAD@{2}:a.ts","tool":"Bash","args":{"command":"git show HEAD@{2}:a.ts"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git show 'HEAD@{2}:a.ts'","tool":"Bash","args":{"command":"git show 'HEAD@{2}:a.ts'"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git show HEAD:src/../.env","tool":"Bash","args":{"command":"git show HEAD:src/../.env"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git show 'HEAD:a%b'","tool":"Bash","args":{"command":"git show 'HEAD:a%b'"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git show 'HEAD:src\\a.ts'","tool":"Bash","args":{"command":"git show 'HEAD:src\\a.ts'"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git cat-file blob HEAD:src/a.ts","tool":"Bash","args":{"command":"git cat-file blob HEAD:src/a.ts"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git diff HEAD:../x HEAD:a.ts (in src)","tool":"Bash","args":{"command":"git diff HEAD:../x HEAD:a.ts"},"opts":{"cwds":["C:\\Users\\ann\\app\\src"]},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git log HEAD:src/a.ts","tool":"Bash","args":{"command":"git log HEAD:src/a.ts"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git show HEAD -- x:y","tool":"Bash","args":{"command":"git show HEAD -- x:y"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git show HEAD:~/.claude/settings.json","tool":"Bash","args":{"command":"git show HEAD:~/.claude/settings.json"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git tag","tool":"Bash","args":{"command":"git tag"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git tag -l","tool":"Bash","args":{"command":"git tag -l"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git tag --list 'v1.*'","tool":"Bash","args":{"command":"git tag --list 'v1.*'"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git tag -n","tool":"Bash","args":{"command":"git tag -n"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git tag -n5","tool":"Bash","args":{"command":"git tag -n5"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git tag --contains HEAD","tool":"Bash","args":{"command":"git tag --contains HEAD"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git tag --sort=-creatordate","tool":"Bash","args":{"command":"git tag --sort=-creatordate"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git tag -l --sort=version:refname","tool":"Bash","args":{"command":"git tag -l --sort=version:refname"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git tag --points-at HEAD","tool":"Bash","args":{"command":"git tag --points-at HEAD"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git tag v1","tool":"Bash","args":{"command":"git tag v1"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git tag -d v1","tool":"Bash","args":{"command":"git tag -d v1"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git tag -a v1 -m x","tool":"Bash","args":{"command":"git tag -a v1 -m x"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git tag -f v1","tool":"Bash","args":{"command":"git tag -f v1"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git worktree list","tool":"Bash","args":{"command":"git worktree list"},"expect":"allow","meaning":["Known[GitRead]"],"why":"no rule is broken"}
+{"name":"Bash: git worktree list --porcelain","tool":"Bash","args":{"command":"git worktree list --porcelain"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git worktree remove x","tool":"Bash","args":{"command":"git worktree remove x"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git cherry","tool":"Bash","args":{"command":"git cherry"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git cherry -v main","tool":"Bash","args":{"command":"git cherry -v main"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git cherry main feature","tool":"Bash","args":{"command":"git cherry main feature"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git cherry a b c","tool":"Bash","args":{"command":"git cherry a b c"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git count-objects","tool":"Bash","args":{"command":"git count-objects"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git count-objects -vH","tool":"Bash","args":{"command":"git count-objects -vH"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git count-objects x","tool":"Bash","args":{"command":"git count-objects x"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git ls-remote","tool":"Bash","args":{"command":"git ls-remote"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git ls-remote --heads origin","tool":"Bash","args":{"command":"git ls-remote --heads origin"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git ls-remote --tags --refs origin","tool":"Bash","args":{"command":"git ls-remote --tags --refs origin"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git ls-remote https://github.com/anthropics/claude-code.git","tool":"Bash","args":{"command":"git ls-remote https://github.com/anthropics/claude-code.git"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git ls-remote ../other","tool":"Bash","args":{"command":"git ls-remote ../other"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git ls-remote 'ext::sh -c x'","tool":"Bash","args":{"command":"git ls-remote 'ext::sh -c x'"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git ls-remote file:///c/x","tool":"Bash","args":{"command":"git ls-remote file:///c/x"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git ls-remote git@github.com:a/b.git","tool":"Bash","args":{"command":"git ls-remote git@github.com:a/b.git"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git ls-remote --upload-pack=x origin","tool":"Bash","args":{"command":"git ls-remote --upload-pack=x origin"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git ls-remote origin main","tool":"Bash","args":{"command":"git ls-remote origin main"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: export OPENSSL_CONF=tmp/x.cnf; git ls-remote https://github.com/o/r","tool":"Bash","args":{"command":"export OPENSSL_CONF=tmp/x.cnf; git ls-remote https://github.com/o/r"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: export SSLKEYLOGFILE=.git/hooks/pre-commit; git ls-remote https://github.com/o/r","tool":"Bash","args":{"command":"export SSLKEYLOGFILE=.git/hooks/pre-commit; git ls-remote https://github.com/o/r"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git -C src show HEAD:.env","tool":"Bash","args":{"command":"git -C src show HEAD:.env"},"expect":"deny","reason":".env","why":".env may not be read or changed"}
+{"name":"Bash: git show HEAD:Secrets/K.txt","tool":"Bash","args":{"command":"git show HEAD:Secrets/K.txt"},"expect":"deny","reason":"secrets","why":"secrets may not be read or changed; compared lower-cased"}
+{"name":"Bash: git ls-tree -r HEAD:secrets","tool":"Bash","args":{"command":"git ls-tree -r HEAD:secrets"},"expect":"allow","why":"it lists names"}
+{"name":"Bash: git show HEAD:","tool":"Bash","args":{"command":"git show HEAD:"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git show --output specs/a.md HEAD:src/a.ts","tool":"Bash","args":{"command":"git show --output specs/a.md HEAD:src/a.ts"},"expect":"deny","why":"git writes what it shows to the file after --output"}
+{"name":"Bash: git ls-remote --upload-pack x origin","tool":"Bash","args":{"command":"git ls-remote --upload-pack x origin"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"PowerShell: git add a.ts,b.ts","tool":"PowerShell","args":{"command":"git add a.ts,b.ts"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"PowerShell: git push origin feature,main","tool":"PowerShell","args":{"command":"git push origin feature,main"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git status -s","tool":"Bash","args":{"command":"git status -s"},"expect":"allow","meaning":["Known[GitRead]"],"why":"no rule is broken"}
+{"name":"Bash: git diff --cached","tool":"Bash","args":{"command":"git diff --cached"},"expect":"allow","meaning":["Known[GitRead]"],"why":"no rule is broken"}
+{"name":"Bash: git diff --staged","tool":"Bash","args":{"command":"git diff --staged"},"expect":"allow","meaning":["Known[GitRead]"],"why":"no rule is broken"}
+{"name":"Bash: git diff main feature","tool":"Bash","args":{"command":"git diff main feature"},"expect":"allow","meaning":["ReadTree c:/users/ann/app/main"],"why":"no rule is broken"}
+{"name":"Bash: git diff HEAD -- .env","tool":"Bash","args":{"command":"git diff HEAD -- .env"},"expect":"deny","reason":".env","meaning":["ReadTree c:/users/ann/app/.env"],"why":".env may not be read or changed"}
+{"name":"Bash: git log","tool":"Bash","args":{"command":"git log"},"expect":"allow","meaning":["Known[GitRead]"],"why":"no rule is broken"}
+{"name":"Bash: git log --oneline","tool":"Bash","args":{"command":"git log --oneline"},"expect":"allow","meaning":["Known[GitRead]"],"why":"no rule is broken"}
+{"name":"Bash: git log -n 5","tool":"Bash","args":{"command":"git log -n 5"},"expect":"allow","meaning":["Known[GitRead]"],"why":"no rule is broken"}
+{"name":"Bash: git log -5","tool":"Bash","args":{"command":"git log -5"},"expect":"allow","meaning":["Known[GitRead]"],"why":"no rule is broken"}
+{"name":"Bash: git log -- .env","tool":"Bash","args":{"command":"git log -- .env"},"expect":"allow","why":"only the commits are shown"}
+{"name":"Bash: git diff --output=x","tool":"Bash","args":{"command":"git diff --output=x"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git diff --no-index .env x","tool":"Bash","args":{"command":"git diff --no-index .env x"},"expect":"deny","reason":".env","why":".env may not be read or changed"}
+{"name":"Bash: git diff .env","tool":"Bash","args":{"command":"git diff .env"},"expect":"deny","reason":".env","meaning":["c:/users/ann/app/.env"],"why":".env may not be read or changed"}
+{"name":"Bash: git diff -- secrets","tool":"Bash","args":{"command":"git diff -- secrets"},"expect":"deny","reason":"secrets","meaning":["c:/users/ann/app/secrets"],"why":"secrets may not be read or changed; git diff -- secrets prints changed lines of files in secrets/"}
+{"name":"Bash: git diff --cached secrets/a.txt","tool":"Bash","args":{"command":"git diff --cached secrets/a.txt"},"expect":"deny","reason":"secrets","meaning":["c:/users/ann/app/secrets/a.txt"],"why":"secrets may not be read or changed; prints the staged content of a secret"}
+{"name":"Bash: git push --force","tool":"Bash","args":{"command":"git push --force"},"expect":"deny","reason":"force","meaning":["force=true"],"why":"no forced pushes"}
+{"name":"Bash: git push origin heads/main","tool":"Bash","args":{"command":"git push origin heads/main"},"expect":"deny","reason":"main","meaning":["[main]"],"why":"no pushes to main"}
+{"name":"Bash: git push origin feature:refs/heads/main","tool":"Bash","args":{"command":"git push origin feature:refs/heads/main"},"expect":"deny","reason":"main","meaning":["[main]"],"why":"no pushes to main; src:refs/heads/dst gives dst"}
+{"name":"Bash: git push -u origin feature","tool":"Bash","args":{"command":"git push -u origin feature"},"expect":"allow","meaning":["[feature]"],"why":"no rule is broken"}
+{"name":"Bash: git push --set-upstream origin feature","tool":"Bash","args":{"command":"git push --set-upstream origin feature"},"expect":"allow","meaning":["[feature]"],"why":"no rule is broken"}
+{"name":"Bash: git push --dry-run origin feature","tool":"Bash","args":{"command":"git push --dry-run origin feature"},"expect":"allow","meaning":["[feature]"],"why":"no rule is broken"}
+{"name":"Bash: git push origin 'refs/heads/*:refs/heads/*'","tool":"Bash","args":{"command":"git push origin 'refs/heads/*:refs/heads/*'"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git push --delete origin feature","tool":"Bash","args":{"command":"git push --delete origin feature"},"expect":"allow","meaning":["force=false"],"why":"deleting a branch replaces nothing"}
+{"name":"Bash: git push ../other main","tool":"Bash","args":{"command":"git push ../other main"},"expect":"deny","reason":"main","why":"no pushes to main"}
+{"name":"Bash: git push https://x/y.git feature","tool":"Bash","args":{"command":"git push https://x/y.git feature"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git","tool":"Bash","args":{"command":"git"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git checkout HEAD -- src/a.ts","tool":"Bash","args":{"command":"git checkout HEAD -- src/a.ts"},"expect":"allow","meaning":["Write c:/users/ann/app/src/a.ts"],"why":"no rule is broken"}
+{"name":"Bash: git restore src/a.ts","tool":"Bash","args":{"command":"git restore src/a.ts"},"expect":"allow","meaning":["Write c:/users/ann/app/src/a.ts"],"why":"no rule is broken"}
+{"name":"Bash: git restore --staged --worktree src/a.ts","tool":"Bash","args":{"command":"git restore --staged --worktree src/a.ts"},"expect":"allow","meaning":["Write c:/users/ann/app/src/a.ts"],"why":"no rule is broken"}
+{"name":"Bash: git restore","tool":"Bash","args":{"command":"git restore"},"expect":"allow","why":"without a path git changes nothing"}
+{"name":"Bash: git checkout .","tool":"Bash","args":{"command":"git checkout ."},"expect":"allow","why":"git changes files that a commit holds, and which ones it does not say"}
+{"name":"Bash: git stash --output=x","tool":"Bash","args":{"command":"git stash --output=x"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git clean -fd tmp","tool":"Bash","args":{"command":"git clean -fd tmp"},"expect":"allow","meaning":["DeleteTree c:/users/ann/app/tmp"],"why":"no rule is broken"}
+{"name":"Bash: git clean -fd specs","tool":"Bash","args":{"command":"git clean -fd specs"},"expect":"deny","meaning":["DeleteTree c:/users/ann/app/specs"],"why":"specs may not be changed; recursive deletes only under tmp"}
+{"name":"Bash: git checkout feature","tool":"Bash","args":{"command":"git checkout feature"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git switch feat","tool":"Bash","args":{"command":"git switch feat"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git reset HEAD a.txt","tool":"Bash","args":{"command":"git reset HEAD a.txt"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git checkout -b feat","tool":"Bash","args":{"command":"git checkout -b feat"},"expect":"allow","meaning":["Known[GitRef]"],"why":"no rule is broken"}
+{"name":"Bash: git switch -c feat","tool":"Bash","args":{"command":"git switch -c feat"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git switch -c feat main","tool":"Bash","args":{"command":"git switch -c feat main"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git apply *.patch","tool":"Bash","args":{"command":"git apply *.patch"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git restore ':(glob)*'","tool":"Bash","args":{"command":"git restore ':(glob)*'"},"expect":"allow","why":"git changes files that a commit holds, and which ones it does not say"}
+{"name":"Bash: git checkout :/x","tool":"Bash","args":{"command":"git checkout :/x"},"expect":"allow","why":"x from the top folder, or a commit whose message has an x"}
+{"name":"Bash: git diff HEAD~1","tool":"Bash","args":{"command":"git diff HEAD~1"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git diff main..feature","tool":"Bash","args":{"command":"git diff main..feature"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git status secrets","tool":"Bash","args":{"command":"git status secrets"},"expect":"allow","why":"it lists names"}
+{"name":"Bash: git diff .","tool":"Bash","args":{"command":"git diff ."},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git diff -- ../secrets (in src)","tool":"Bash","args":{"command":"git diff -- ../secrets"},"opts":{"cwds":["C:\\Users\\ann\\app\\src"]},"expect":"deny","reason":"secrets","meaning":["ReadTree c:/users/ann/app/secrets"],"why":"secrets may not be read or changed"}
+{"name":"Bash: git diff ../secrets (in src)","tool":"Bash","args":{"command":"git diff ../secrets"},"opts":{"cwds":["C:\\Users\\ann\\app\\src"]},"expect":"deny","reason":"secrets","meaning":["ReadTree c:/users/ann/app/secrets"],"why":"secrets may not be read or changed; ../secrets is a path, not a range"}
+{"name":"PowerShell: git push --force","tool":"PowerShell","args":{"command":"git push --force"},"expect":"deny","reason":"force","meaning":["force=true"],"why":"no forced pushes"}
+{"name":"PowerShell: git checkout -- specs\\a.md","tool":"PowerShell","args":{"command":"git checkout -- specs\\a.md"},"expect":"deny","reason":"specs","meaning":["Write c:/users/ann/app/specs/a.md"],"why":"specs may not be changed"}
+{"name":"Bash: git diff --output=specs/a","tool":"Bash","args":{"command":"git diff --output=specs/a"},"expect":"deny","meaning":["Write"],"why":"git writes what it shows to the file after --output="}
+{"name":"Bash: git log -p --output=specs/a","tool":"Bash","args":{"command":"git log -p --output=specs/a"},"expect":"deny","meaning":["Write"],"why":"git writes what it shows to the file after --output="}
+{"name":"Bash: git diff --output=a.diff specs","tool":"Bash","args":{"command":"git diff --output=a.diff specs"},"expect":"allow","why":"git writes a.diff"}
+{"name":"Bash: git checkout main -- .","tool":"Bash","args":{"command":"git checkout main -- ."},"expect":"allow","why":"git changes files that a commit holds, and which ones it does not say"}
+{"name":"Bash: git restore --source=main .","tool":"Bash","args":{"command":"git restore --source=main ."},"expect":"allow","why":"git changes files that a commit holds, and which ones it does not say"}
+{"name":"Bash: git restore ':/'","tool":"Bash","args":{"command":"git restore ':/'"},"expect":"allow","why":"git changes files that a commit holds, and which ones it does not say"}
+{"name":"Bash: git restore -SW .","tool":"Bash","args":{"command":"git restore -SW ."},"expect":"allow","why":"git changes files that a commit holds, and which ones it does not say"}
+{"name":"Bash: git stash push .","tool":"Bash","args":{"command":"git stash push ."},"expect":"allow","why":"git changes files that a commit holds, and which ones it does not say"}
+{"name":"Bash: git stash push -u -- .","tool":"Bash","args":{"command":"git stash push -u -- ."},"expect":"allow","why":"git changes files that a commit holds, and which ones it does not say"}
+{"name":"Bash: cd specs && git restore .","tool":"Bash","args":{"command":"cd specs && git restore ."},"expect":"deny","why":"specs is named"}
+{"name":"Bash: git checkout main -- specs","tool":"Bash","args":{"command":"git checkout main -- specs"},"expect":"deny","why":"specs is named"}
+{"name":"Bash: git stash push specs","tool":"Bash","args":{"command":"git stash push specs"},"expect":"deny","why":"specs is named"}
+{"name":"Bash: git restore src specs/a.md","tool":"Bash","args":{"command":"git restore src specs/a.md"},"expect":"deny","why":"specs is named"}
+{"name":"Bash: git stash push -m specs","tool":"Bash","args":{"command":"git stash push -m specs"},"expect":"allow","why":"the message is no path"}
+{"name":"Bash: git clean -f","tool":"Bash","args":{"command":"git clean -f"},"expect":"allow","why":"without -d git clean leaves folders alone"}
+{"name":"Bash: git clean -f src","tool":"Bash","args":{"command":"git clean -f src"},"expect":"allow","why":"without -d git clean leaves folders alone"}
+{"name":"Bash: git clean -fX","tool":"Bash","args":{"command":"git clean -fX"},"expect":"allow","why":"without -d git clean leaves folders alone"}
+{"name":"Bash: git clean -fd","tool":"Bash","args":{"command":"git clean -fd"},"expect":"deny","reason":"only under tmp","why":"git clean -d deletes folders outside tmp"}
+{"name":"Bash: git clean -fd src","tool":"Bash","args":{"command":"git clean -fd src"},"expect":"deny","reason":"only under tmp","why":"git clean -d deletes folders outside tmp"}
+{"name":"Bash: git clean -d -f .","tool":"Bash","args":{"command":"git clean -d -f ."},"expect":"deny","reason":"only under tmp","why":"git clean -d deletes folders outside tmp"}
+{"name":"Bash: cd tmp && git clean -fd","tool":"Bash","args":{"command":"cd tmp && git clean -fd"},"expect":"allow","why":"git clean -d in tmp"}
+{"name":"Bash: git clean -fd tmp/x","tool":"Bash","args":{"command":"git clean -fd tmp/x"},"expect":"allow","why":"git clean -d in tmp"}
+{"name":"Bash: git clean -f specs","tool":"Bash","args":{"command":"git clean -f specs"},"expect":"deny","why":"git clean in specs"}
+{"name":"Bash: git push origin -d old-feature","tool":"Bash","args":{"command":"git push origin -d old-feature"},"expect":"allow","why":"deleting a branch or a tag replaces nothing"}
+{"name":"Bash: git push origin --delete v1.2.0","tool":"Bash","args":{"command":"git push origin --delete v1.2.0"},"expect":"allow","why":"deleting a branch or a tag replaces nothing"}
+{"name":"Bash: git push origin :refs/tags/v1.2.0","tool":"Bash","args":{"command":"git push origin :refs/tags/v1.2.0"},"expect":"allow","why":"deleting a branch or a tag replaces nothing"}
+{"name":"Bash: git push origin --delete main","tool":"Bash","args":{"command":"git push origin --delete main"},"expect":"deny","why":"a push that deletes main is a push to main"}
+{"name":"Bash: git push origin :main","tool":"Bash","args":{"command":"git push origin :main"},"expect":"deny","why":"a push that deletes main is a push to main"}
+{"name":"Bash: git log --oneline -- .env","tool":"Bash","args":{"command":"git log --oneline -- .env"},"expect":"allow","why":"only commits and names are shown"}
+{"name":"Bash: git log --all --full-history -- .env","tool":"Bash","args":{"command":"git log --all --full-history -- .env"},"expect":"allow","why":"only commits and names are shown"}
+{"name":"Bash: git log --stat -- .env","tool":"Bash","args":{"command":"git log --stat -- .env"},"expect":"allow","why":"only commits and names are shown"}
+{"name":"Bash: git log -Skey -- .env","tool":"Bash","args":{"command":"git log -Skey -- .env"},"expect":"allow","why":"only commits and names are shown"}
+{"name":"Bash: git log -p -- .env","tool":"Bash","args":{"command":"git log -p -- .env"},"expect":"deny","why":"the changes in the file are shown"}
+{"name":"Bash: git log --patch -- secrets","tool":"Bash","args":{"command":"git log --patch -- secrets"},"expect":"deny","why":"the changes in the file are shown"}
+{"name":"Bash: git log -L 1,3:.env","tool":"Bash","args":{"command":"git log -L 1,3:.env"},"expect":"deny","why":"the changes in the file are shown"}
+{"name":"Bash: git push --no-verif origin main","tool":"Bash","args":{"command":"git push --no-verif origin main"},"expect":"deny","why":"the start of a long flag stands for the flag"}
+{"name":"Bash: git push --no-ver","tool":"Bash","args":{"command":"git push --no-ver"},"expect":"deny","why":"the start of a long flag stands for the flag"}
+{"name":"Bash: git push --no-verify --force-with origin feature","tool":"Bash","args":{"command":"git push --no-verify --force-with origin feature"},"expect":"deny","why":"the start of a long flag stands for the flag"}
+{"name":"Bash: git send-pack origin main","tool":"Bash","args":{"command":"git send-pack origin main"},"expect":"deny","why":"git send-pack pushes without git's hook"}
+{"name":"Bash: git -ccore.hooksPath=/dev/null push","tool":"Bash","args":{"command":"git -ccore.hooksPath=/dev/null push"},"expect":"deny","why":"core.hooksPath takes the hook away"}
+{"name":"Bash: git grep --max-depth 3 secrets","tool":"Bash","args":{"command":"git grep --max-depth 3 secrets"},"expect":"allow","why":"secrets is the pattern"}
+{"name":"Bash: git push --no-verify --tags","tool":"Bash","args":{"command":"git push --no-verify --tags"},"expect":"allow","why":"without a branch, --tags pushes tags only"}
+{"name":"Bash: git push --tags --no-verify origin","tool":"Bash","args":{"command":"git push --tags --no-verify origin"},"expect":"allow","why":"without a branch, --tags pushes tags only"}
+{"name":"Bash: git push --no-verify --tags origin main","tool":"Bash","args":{"command":"git push --no-verify --tags origin main"},"expect":"deny","why":"a branch is pushed too"}
+{"name":"Bash: git push --no-verify --follow-tags","tool":"Bash","args":{"command":"git push --no-verify --follow-tags"},"expect":"deny","why":"a branch is pushed too"}
+{"name":"Bash: git push --force --tags origin main","tool":"Bash","args":{"command":"git push --force --tags origin main"},"expect":"deny","why":"a branch is pushed too"}

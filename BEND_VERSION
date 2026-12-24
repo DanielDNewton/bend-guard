@@ -1,4 +1,10 @@
-version: 2.0.39
-tarball-sha256 (linux-x64): 6cf462fd8f70b094a4950ebb709a9c4ffd8f1d1189d9cedf1fd63cd5d041c7ab
-binary-sha256 (/opt/bend-2.0.39/bin/bend): 2ec160fa4486d33aff51e9eedcc294d6b531dc10c279c00b0c00685dae2045cd
-tag v2.0.39 commit: a3efe8a3801f423827424227172eed9802c5e6cb
+# The tools that make hooks/policy.mjs, with the SHA-256 of what is downloaded and of
+# what is run. Linux x64. Read by tools/fetch-bend.sh and tools/build.sh.
+BEND=2.0.39
+BEND_TAR=6cf462fd8f70b094a4950ebb709a9c4ffd8f1d1189d9cedf1fd63cd5d041c7ab
+BEND_BIN=2ec160fa4486d33aff51e9eedcc294d6b531dc10c279c00b0c00685dae2045cd
+LEAN=4.34.0
+LEAN_TAR=caaa98356098c85dc0fcbbd28e1ec66f39eb6551829972b752ff20e1286b646b
+LEAN_LIB=ab523f803d805db2c08eb755f0fa8189345bf6ae9b408664cdf3cf67fa0112d9
+ESBUILD=0.28.2
+ESBUILD_TAR=9573bb2233aab0f9ea7647d5cca9726113cc1768de61d66b17267f4db84488f6

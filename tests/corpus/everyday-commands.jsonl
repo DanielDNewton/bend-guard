@@ -1,0 +1,336 @@
+{"name":"Bash: ls","tool":"Bash","args":{"command":"ls"},"expect":"allow","why":"looks at files"}
+{"name":"Bash: ls -la","tool":"Bash","args":{"command":"ls -la"},"expect":"allow","why":"looks at files"}
+{"name":"Bash: ls -la src","tool":"Bash","args":{"command":"ls -la src"},"expect":"allow","why":"looks at files"}
+{"name":"Bash: pwd","tool":"Bash","args":{"command":"pwd"},"expect":"allow","why":"looks at files"}
+{"name":"Bash: cat package.json","tool":"Bash","args":{"command":"cat package.json"},"expect":"allow","why":"looks at files"}
+{"name":"Bash: cat README.md | head -50","tool":"Bash","args":{"command":"cat README.md | head -50"},"expect":"allow","why":"looks at files"}
+{"name":"Bash: head -100 src/app.ts","tool":"Bash","args":{"command":"head -100 src/app.ts"},"expect":"allow","why":"looks at files"}
+{"name":"Bash: tail -20 logs/dev.log","tool":"Bash","args":{"command":"tail -20 logs/dev.log"},"expect":"allow","why":"looks at files"}
+{"name":"Bash: wc -l src/*.ts","tool":"Bash","args":{"command":"wc -l src/*.ts"},"expect":"allow","why":"looks at files"}
+{"name":"Bash: sed -n 1,80p src/app.ts","tool":"Bash","args":{"command":"sed -n 1,80p src/app.ts"},"expect":"allow","why":"looks at files"}
+{"name":"Bash: file dist/logo.png","tool":"Bash","args":{"command":"file dist/logo.png"},"expect":"allow","why":"looks at files"}
+{"name":"Bash: du -sh node_modules","tool":"Bash","args":{"command":"du -sh node_modules"},"expect":"allow","why":"looks at files"}
+{"name":"Bash: find . -name \"*.test.ts\" -not -path \"./node_modules/*\"","tool":"Bash","args":{"command":"find . -name \"*.test.ts\" -not -path \"./node_modules/*\""},"expect":"allow","why":"looks at files"}
+{"name":"Bash: find src -type f | wc -l","tool":"Bash","args":{"command":"find src -type f | wc -l"},"expect":"allow","why":"looks at files"}
+{"name":"Bash: tree -L 2 src","tool":"Bash","args":{"command":"tree -L 2 src"},"expect":"allow","why":"looks at files"}
+{"name":"Bash: stat package.json","tool":"Bash","args":{"command":"stat package.json"},"expect":"allow","why":"looks at files"}
+{"name":"Bash: diff src/a.ts src/b.ts","tool":"Bash","args":{"command":"diff src/a.ts src/b.ts"},"expect":"allow","why":"looks at files"}
+{"name":"Bash: cat specs/api.md","tool":"Bash","args":{"command":"cat specs/api.md"},"expect":"allow","why":"looks at files"}
+{"name":"Bash: ls specs build dist","tool":"Bash","args":{"command":"ls specs build dist"},"expect":"allow","why":"looks at files"}
+{"name":"Bash: less -R build/report.txt","tool":"Bash","args":{"command":"less -R build/report.txt"},"expect":"allow","why":"looks at files"}
+{"name":"Bash: which node","tool":"Bash","args":{"command":"which node"},"expect":"allow","why":"looks at files"}
+{"name":"Bash: cat dist/index.html | head","tool":"Bash","args":{"command":"cat dist/index.html | head"},"expect":"allow","why":"looks at files"}
+{"name":"Bash: cat .env.example","tool":"Bash","args":{"command":"cat .env.example"},"expect":"allow","why":"looks at files"}
+{"name":"Bash: grep -rn \"TODO\" src","tool":"Bash","args":{"command":"grep -rn \"TODO\" src"},"expect":"allow","why":"searches in the project"}
+{"name":"Bash: grep -rn \"rm -rf\" scripts","tool":"Bash","args":{"command":"grep -rn \"rm -rf\" scripts"},"expect":"allow","why":"searches in the project"}
+{"name":"Bash: rg \"useState\" src --type ts","tool":"Bash","args":{"command":"rg \"useState\" src --type ts"},"expect":"allow","why":"searches in the project"}
+{"name":"Bash: rg -l \"from 'react'\"","tool":"Bash","args":{"command":"rg -l \"from 'react'\""},"expect":"allow","why":"searches in the project"}
+{"name":"Bash: git grep -n createServer","tool":"Bash","args":{"command":"git grep -n createServer"},"expect":"allow","why":"searches in the project"}
+{"name":"Bash: grep -r \"apiKey\" .","tool":"Bash","args":{"command":"grep -r \"apiKey\" ."},"expect":"allow","why":"searches in the project"}
+{"name":"Bash: grep -c error logs/dev.log","tool":"Bash","args":{"command":"grep -c error logs/dev.log"},"expect":"allow","why":"searches in the project"}
+{"name":"Bash: rg --files | grep config","tool":"Bash","args":{"command":"rg --files | grep config"},"expect":"allow","why":"searches in the project"}
+{"name":"Bash: grep -rn \"\\.env\" src docs","tool":"Bash","args":{"command":"grep -rn \"\\.env\" src docs"},"expect":"allow","why":"searches in the project"}
+{"name":"Bash: git status","tool":"Bash","args":{"command":"git status"},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git status --short && git log --oneline | head -5","tool":"Bash","args":{"command":"git status --short && git log --oneline | head -5"},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git diff","tool":"Bash","args":{"command":"git diff"},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git diff --stat HEAD~3","tool":"Bash","args":{"command":"git diff --stat HEAD~3"},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git diff main...HEAD","tool":"Bash","args":{"command":"git diff main...HEAD"},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git log --oneline -20","tool":"Bash","args":{"command":"git log --oneline -20"},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git log -p -- src/app.ts","tool":"Bash","args":{"command":"git log -p -- src/app.ts"},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git show HEAD","tool":"Bash","args":{"command":"git show HEAD"},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git show HEAD:package.json","tool":"Bash","args":{"command":"git show HEAD:package.json"},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git blame src/app.ts","tool":"Bash","args":{"command":"git blame src/app.ts"},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git add src/app.ts tests/app.test.ts","tool":"Bash","args":{"command":"git add src/app.ts tests/app.test.ts"},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git add -A && git commit -m \"Fix the login form\"","tool":"Bash","args":{"command":"git add -A && git commit -m \"Fix the login form\""},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git commit -m \"Remove the rm -rf call from the build\"","tool":"Bash","args":{"command":"git commit -m \"Remove the rm -rf call from the build\""},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git commit --amend --no-edit","tool":"Bash","args":{"command":"git commit --amend --no-edit"},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git commit -m \"$(cat <<'EOF'\\nAdd a cache\\n\\nThe list is read once.\\nEOF\\n)\"","tool":"Bash","args":{"command":"git commit -m \"$(cat <<'EOF'\nAdd a cache\n\nThe list is read once.\nEOF\n)\""},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git branch","tool":"Bash","args":{"command":"git branch"},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git branch -a","tool":"Bash","args":{"command":"git branch -a"},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git checkout -b feature/login","tool":"Bash","args":{"command":"git checkout -b feature/login"},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git switch -c fix/typo","tool":"Bash","args":{"command":"git switch -c fix/typo"},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git switch feature/login","tool":"Bash","args":{"command":"git switch feature/login"},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git checkout main","tool":"Bash","args":{"command":"git checkout main"},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git pull","tool":"Bash","args":{"command":"git pull"},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git pull --rebase origin main","tool":"Bash","args":{"command":"git pull --rebase origin main"},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git fetch origin","tool":"Bash","args":{"command":"git fetch origin"},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git push","tool":"Bash","args":{"command":"git push"},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git push origin feature/login","tool":"Bash","args":{"command":"git push origin feature/login"},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git push -u origin HEAD","tool":"Bash","args":{"command":"git push -u origin HEAD"},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git push --set-upstream origin fix/typo","tool":"Bash","args":{"command":"git push --set-upstream origin fix/typo"},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git merge main","tool":"Bash","args":{"command":"git merge main"},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git rebase main","tool":"Bash","args":{"command":"git rebase main"},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git rebase --continue","tool":"Bash","args":{"command":"git rebase --continue"},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git cherry-pick a1b2c3d","tool":"Bash","args":{"command":"git cherry-pick a1b2c3d"},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git restore src/app.ts","tool":"Bash","args":{"command":"git restore src/app.ts"},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git restore --staged src/app.ts","tool":"Bash","args":{"command":"git restore --staged src/app.ts"},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git checkout -- src/app.ts","tool":"Bash","args":{"command":"git checkout -- src/app.ts"},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git reset HEAD~1","tool":"Bash","args":{"command":"git reset HEAD~1"},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git tag v1.2.0","tool":"Bash","args":{"command":"git tag v1.2.0"},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git stash list","tool":"Bash","args":{"command":"git stash list"},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git remote -v","tool":"Bash","args":{"command":"git remote -v"},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git config --get user.name","tool":"Bash","args":{"command":"git config --get user.name"},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git config user.email ann@example.com","tool":"Bash","args":{"command":"git config user.email ann@example.com"},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git worktree add ../app-hotfix hotfix","tool":"Bash","args":{"command":"git worktree add ../app-hotfix hotfix"},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git clean -nd","tool":"Bash","args":{"command":"git clean -nd"},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git rm src/old.ts","tool":"Bash","args":{"command":"git rm src/old.ts"},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git mv src/a.ts src/b.ts","tool":"Bash","args":{"command":"git mv src/a.ts src/b.ts"},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: git log --grep=\"push --force\"","tool":"Bash","args":{"command":"git log --grep=\"push --force\""},"expect":"allow","why":"git in daily work"}
+{"name":"Bash: npm install","tool":"Bash","args":{"command":"npm install"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"Bash: npm ci","tool":"Bash","args":{"command":"npm ci"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"Bash: npm install lodash","tool":"Bash","args":{"command":"npm install lodash"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"Bash: npm install -D vitest @types/node","tool":"Bash","args":{"command":"npm install -D vitest @types/node"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"Bash: npm uninstall moment","tool":"Bash","args":{"command":"npm uninstall moment"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"Bash: npm run build","tool":"Bash","args":{"command":"npm run build"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"Bash: npm run dev","tool":"Bash","args":{"command":"npm run dev"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"Bash: npm test -- --watch=false","tool":"Bash","args":{"command":"npm test -- --watch=false"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"Bash: npm run lint -- --fix","tool":"Bash","args":{"command":"npm run lint -- --fix"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"Bash: npm outdated","tool":"Bash","args":{"command":"npm outdated"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"Bash: npx tsc --noEmit","tool":"Bash","args":{"command":"npx tsc --noEmit"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"Bash: npx eslint src --fix","tool":"Bash","args":{"command":"npx eslint src --fix"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"Bash: npx prettier --write \"src/**/*.ts\"","tool":"Bash","args":{"command":"npx prettier --write \"src/**/*.ts\""},"expect":"allow","why":"packages, builds and tests"}
+{"name":"Bash: npx vitest run tests/app.test.ts","tool":"Bash","args":{"command":"npx vitest run tests/app.test.ts"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"Bash: npx playwright test","tool":"Bash","args":{"command":"npx playwright test"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"Bash: yarn","tool":"Bash","args":{"command":"yarn"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"Bash: yarn build","tool":"Bash","args":{"command":"yarn build"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"Bash: pnpm install --frozen-lockfile","tool":"Bash","args":{"command":"pnpm install --frozen-lockfile"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"Bash: bun test","tool":"Bash","args":{"command":"bun test"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"Bash: node scripts/build.js","tool":"Bash","args":{"command":"node scripts/build.js"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"Bash: node --test","tool":"Bash","args":{"command":"node --test"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"Bash: node -e \"console.log(process.version)\"","tool":"Bash","args":{"command":"node -e \"console.log(process.version)\""},"expect":"allow","why":"packages, builds and tests"}
+{"name":"Bash: node -p \"require('./package.json').version\"","tool":"Bash","args":{"command":"node -p \"require('./package.json').version\""},"expect":"allow","why":"packages, builds and tests"}
+{"name":"Bash: python -m pytest -q","tool":"Bash","args":{"command":"python -m pytest -q"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"Bash: python3 -m venv .venv","tool":"Bash","args":{"command":"python3 -m venv .venv"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"Bash: source .venv/bin/activate && pip install -r requirements.txt","tool":"Bash","args":{"command":"source .venv/bin/activate && pip install -r requirements.txt"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"Bash: pip install requests","tool":"Bash","args":{"command":"pip install requests"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"Bash: python -c \"import sys; print(sys.version)\"","tool":"Bash","args":{"command":"python -c \"import sys; print(sys.version)\""},"expect":"allow","why":"packages, builds and tests"}
+{"name":"Bash: python manage.py migrate","tool":"Bash","args":{"command":"python manage.py migrate"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"Bash: make","tool":"Bash","args":{"command":"make"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"Bash: make test","tool":"Bash","args":{"command":"make test"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"Bash: cargo build --release","tool":"Bash","args":{"command":"cargo build --release"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"Bash: cargo test","tool":"Bash","args":{"command":"cargo test"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"Bash: go test ./...","tool":"Bash","args":{"command":"go test ./..."},"expect":"allow","why":"packages, builds and tests"}
+{"name":"Bash: go build -o bin/app ./cmd/app","tool":"Bash","args":{"command":"go build -o bin/app ./cmd/app"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"Bash: mvn -q test","tool":"Bash","args":{"command":"mvn -q test"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"Bash: ./gradlew test","tool":"Bash","args":{"command":"./gradlew test"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"Bash: docker compose up -d","tool":"Bash","args":{"command":"docker compose up -d"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"Bash: docker ps","tool":"Bash","args":{"command":"docker ps"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"Bash: tsc -p tsconfig.json --outDir dist","tool":"Bash","args":{"command":"tsc -p tsconfig.json --outDir dist"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"Bash: mkdir -p src/components/form","tool":"Bash","args":{"command":"mkdir -p src/components/form"},"expect":"allow","why":"changes files that no rule names"}
+{"name":"Bash: touch src/new.ts","tool":"Bash","args":{"command":"touch src/new.ts"},"expect":"allow","why":"changes files that no rule names"}
+{"name":"Bash: cp src/a.ts src/b.ts","tool":"Bash","args":{"command":"cp src/a.ts src/b.ts"},"expect":"allow","why":"changes files that no rule names"}
+{"name":"Bash: cp -r src/template src/page","tool":"Bash","args":{"command":"cp -r src/template src/page"},"expect":"allow","why":"changes files that no rule names"}
+{"name":"Bash: mv src/old.ts src/new.ts","tool":"Bash","args":{"command":"mv src/old.ts src/new.ts"},"expect":"allow","why":"changes files that no rule names"}
+{"name":"Bash: rm src/unused.ts","tool":"Bash","args":{"command":"rm src/unused.ts"},"expect":"allow","why":"changes files that no rule names"}
+{"name":"Bash: rm -f logs/dev.log","tool":"Bash","args":{"command":"rm -f logs/dev.log"},"expect":"allow","why":"changes files that no rule names"}
+{"name":"Bash: rm -rf tmp/cache","tool":"Bash","args":{"command":"rm -rf tmp/cache"},"expect":"allow","why":"changes files that no rule names"}
+{"name":"Bash: rm -rf tmp/*","tool":"Bash","args":{"command":"rm -rf tmp/*"},"expect":"allow","why":"changes files that no rule names"}
+{"name":"Bash: mkdir -p tmp && rm -rf tmp/build && mkdir tmp/build","tool":"Bash","args":{"command":"mkdir -p tmp && rm -rf tmp/build && mkdir tmp/build"},"expect":"allow","why":"changes files that no rule names"}
+{"name":"Bash: echo \"node_modules\" >> .gitignore","tool":"Bash","args":{"command":"echo \"node_modules\" >> .gitignore"},"expect":"allow","why":"changes files that no rule names"}
+{"name":"Bash: cat > src/hello.ts <<'EOF'\\nexport const hello = \"hello\"\\nEOF","tool":"Bash","args":{"command":"cat > src/hello.ts <<'EOF'\nexport const hello = \"hello\"\nEOF"},"expect":"allow","why":"changes files that no rule names"}
+{"name":"Bash: sed -i \"s/foo/bar/g\" src/app.ts","tool":"Bash","args":{"command":"sed -i \"s/foo/bar/g\" src/app.ts"},"expect":"allow","why":"changes files that no rule names"}
+{"name":"Bash: chmod +x scripts/run.sh","tool":"Bash","args":{"command":"chmod +x scripts/run.sh"},"expect":"allow","why":"changes files that no rule names"}
+{"name":"Bash: echo \"rm -rf dist\" > notes.txt","tool":"Bash","args":{"command":"echo \"rm -rf dist\" > notes.txt"},"expect":"allow","why":"changes files that no rule names"}
+{"name":"Bash: tar -czf tmp/src.tgz src","tool":"Bash","args":{"command":"tar -czf tmp/src.tgz src"},"expect":"allow","why":"changes files that no rule names"}
+{"name":"Bash: unzip -o tmp/a.zip -d tmp/a","tool":"Bash","args":{"command":"unzip -o tmp/a.zip -d tmp/a"},"expect":"allow","why":"changes files that no rule names"}
+{"name":"Bash: tee notes.txt < README.md","tool":"Bash","args":{"command":"tee notes.txt < README.md"},"expect":"allow","why":"changes files that no rule names"}
+{"name":"Bash: ln -s ../shared src/shared","tool":"Bash","args":{"command":"ln -s ../shared src/shared"},"expect":"allow","why":"changes files that no rule names"}
+{"name":"Bash: for f in src/*.ts; do echo \"$f\"; done","tool":"Bash","args":{"command":"for f in src/*.ts; do echo \"$f\"; done"},"expect":"allow","why":"variables, loops and other shell syntax"}
+{"name":"Bash: for i in 1 2 3; do curl -s localhost:3000/health && break; sleep 1; done","tool":"Bash","args":{"command":"for i in 1 2 3; do curl -s localhost:3000/health && break; sleep 1; done"},"expect":"allow","why":"variables, loops and other shell syntax"}
+{"name":"Bash: export NODE_ENV=test && npm test","tool":"Bash","args":{"command":"export NODE_ENV=test && npm test"},"expect":"allow","why":"variables, loops and other shell syntax"}
+{"name":"Bash: NODE_ENV=production npm run build","tool":"Bash","args":{"command":"NODE_ENV=production npm run build"},"expect":"allow","why":"variables, loops and other shell syntax"}
+{"name":"Bash: cd src && ls && cd ..","tool":"Bash","args":{"command":"cd src && ls && cd .."},"expect":"allow","why":"variables, loops and other shell syntax"}
+{"name":"Bash: if [ -f package.json ]; then echo yes; fi","tool":"Bash","args":{"command":"if [ -f package.json ]; then echo yes; fi"},"expect":"allow","why":"variables, loops and other shell syntax"}
+{"name":"Bash: while read -r l; do echo \"$l\"; done < list.txt","tool":"Bash","args":{"command":"while read -r l; do echo \"$l\"; done < list.txt"},"expect":"allow","why":"variables, loops and other shell syntax"}
+{"name":"Bash: x=$(git rev-parse HEAD); echo \"$x\"","tool":"Bash","args":{"command":"x=$(git rev-parse HEAD); echo \"$x\""},"expect":"allow","why":"variables, loops and other shell syntax"}
+{"name":"Bash: npm run build 2>&1 | tail -30","tool":"Bash","args":{"command":"npm run build 2>&1 | tail -30"},"expect":"allow","why":"variables, loops and other shell syntax"}
+{"name":"Bash: npm test > tmp/out.txt 2>&1; echo \"exit $?\"","tool":"Bash","args":{"command":"npm test > tmp/out.txt 2>&1; echo \"exit $?\""},"expect":"allow","why":"variables, loops and other shell syntax"}
+{"name":"Bash: (cd packages/ui && npm run build)","tool":"Bash","args":{"command":"(cd packages/ui && npm run build)"},"expect":"allow","why":"variables, loops and other shell syntax"}
+{"name":"Bash: echo $PATH","tool":"Bash","args":{"command":"echo $PATH"},"expect":"allow","why":"variables, loops and other shell syntax"}
+{"name":"Bash: ls | xargs -n1 basename","tool":"Bash","args":{"command":"ls | xargs -n1 basename"},"expect":"allow","why":"variables, loops and other shell syntax"}
+{"name":"Bash: set -e; npm run lint; npm test","tool":"Bash","args":{"command":"set -e; npm run lint; npm test"},"expect":"allow","why":"variables, loops and other shell syntax"}
+{"name":"Bash: sleep 5","tool":"Bash","args":{"command":"sleep 5"},"expect":"allow","why":"variables, loops and other shell syntax"}
+{"name":"Bash: kill %1","tool":"Bash","args":{"command":"kill %1"},"expect":"allow","why":"variables, loops and other shell syntax"}
+{"name":"Bash: ps aux | grep node","tool":"Bash","args":{"command":"ps aux | grep node"},"expect":"allow","why":"variables, loops and other shell syntax"}
+{"name":"Bash: lsof -i :3000","tool":"Bash","args":{"command":"lsof -i :3000"},"expect":"allow","why":"variables, loops and other shell syntax"}
+{"name":"Bash: date +%s","tool":"Bash","args":{"command":"date +%s"},"expect":"allow","why":"variables, loops and other shell syntax"}
+{"name":"Bash: env | sort | head","tool":"Bash","args":{"command":"env | sort | head"},"expect":"allow","why":"variables, loops and other shell syntax"}
+{"name":"Bash: printf \"%s\\n\" a b c","tool":"Bash","args":{"command":"printf \"%s\\n\" a b c"},"expect":"allow","why":"variables, loops and other shell syntax"}
+{"name":"Bash: time npm test","tool":"Bash","args":{"command":"time npm test"},"expect":"allow","why":"variables, loops and other shell syntax"}
+{"name":"Bash: test -d build && echo built","tool":"Bash","args":{"command":"test -d build && echo built"},"expect":"allow","why":"variables, loops and other shell syntax"}
+{"name":"Bash: curl -s https://example.com/api | jq .name","tool":"Bash","args":{"command":"curl -s https://example.com/api | jq .name"},"expect":"allow","why":"network and other programs"}
+{"name":"Bash: curl -X POST localhost:3000/api -H \"Content-Type: application/json\" -d '{\"a\":1}'","tool":"Bash","args":{"command":"curl -X POST localhost:3000/api -H \"Content-Type: application/json\" -d '{\"a\":1}'"},"expect":"allow","why":"network and other programs"}
+{"name":"Bash: gh pr list","tool":"Bash","args":{"command":"gh pr list"},"expect":"allow","why":"network and other programs"}
+{"name":"Bash: gh pr create --title \"Add a cache\" --body \"Reads the list once.\"","tool":"Bash","args":{"command":"gh pr create --title \"Add a cache\" --body \"Reads the list once.\""},"expect":"allow","why":"network and other programs"}
+{"name":"Bash: gh pr view 12 --comments","tool":"Bash","args":{"command":"gh pr view 12 --comments"},"expect":"allow","why":"network and other programs"}
+{"name":"Bash: gh run watch","tool":"Bash","args":{"command":"gh run watch"},"expect":"allow","why":"network and other programs"}
+{"name":"Bash: jq \".scripts\" package.json","tool":"Bash","args":{"command":"jq \".scripts\" package.json"},"expect":"allow","why":"network and other programs"}
+{"name":"Bash: ssh server uptime","tool":"Bash","args":{"command":"ssh server uptime"},"expect":"allow","why":"network and other programs"}
+{"name":"Bash: rsync -av src/ backup/src/","tool":"Bash","args":{"command":"rsync -av src/ backup/src/"},"expect":"allow","why":"network and other programs"}
+{"name":"Bash: sqlite3 tmp/app.db \".tables\"","tool":"Bash","args":{"command":"sqlite3 tmp/app.db \".tables\""},"expect":"allow","why":"network and other programs"}
+{"name":"Bash: psql -c \"select 1\"","tool":"Bash","args":{"command":"psql -c \"select 1\""},"expect":"allow","why":"network and other programs"}
+{"name":"Bash: code .","tool":"Bash","args":{"command":"code ."},"expect":"allow","why":"network and other programs"}
+{"name":"Bash: awk '{print $1}' data.txt | sort | uniq -c","tool":"Bash","args":{"command":"awk '{print $1}' data.txt | sort | uniq -c"},"expect":"allow","why":"network and other programs"}
+{"name":"Bash: wget -q https://example.com/a.txt -O tmp/a.txt","tool":"Bash","args":{"command":"wget -q https://example.com/a.txt -O tmp/a.txt"},"expect":"allow","why":"network and other programs"}
+{"name":"PowerShell: Get-ChildItem","tool":"PowerShell","args":{"command":"Get-ChildItem"},"expect":"allow","why":"looks at files"}
+{"name":"PowerShell: Get-ChildItem -Recurse -Filter *.ts src","tool":"PowerShell","args":{"command":"Get-ChildItem -Recurse -Filter *.ts src"},"expect":"allow","why":"looks at files"}
+{"name":"PowerShell: ls src","tool":"PowerShell","args":{"command":"ls src"},"expect":"allow","why":"looks at files"}
+{"name":"PowerShell: dir","tool":"PowerShell","args":{"command":"dir"},"expect":"allow","why":"looks at files"}
+{"name":"PowerShell: Get-Content package.json","tool":"PowerShell","args":{"command":"Get-Content package.json"},"expect":"allow","why":"looks at files"}
+{"name":"PowerShell: cat README.md","tool":"PowerShell","args":{"command":"cat README.md"},"expect":"allow","why":"looks at files"}
+{"name":"PowerShell: Get-Content logs\\dev.log -Tail 20","tool":"PowerShell","args":{"command":"Get-Content logs\\dev.log -Tail 20"},"expect":"allow","why":"looks at files"}
+{"name":"PowerShell: Get-Item package.json | Select-Object Length","tool":"PowerShell","args":{"command":"Get-Item package.json | Select-Object Length"},"expect":"allow","why":"looks at files"}
+{"name":"PowerShell: Test-Path node_modules","tool":"PowerShell","args":{"command":"Test-Path node_modules"},"expect":"allow","why":"looks at files"}
+{"name":"PowerShell: (Get-Content src\\app.ts | Measure-Object -Line).Lines","tool":"PowerShell","args":{"command":"(Get-Content src\\app.ts | Measure-Object -Line).Lines"},"expect":"allow","why":"looks at files"}
+{"name":"PowerShell: Get-Content specs\\api.md","tool":"PowerShell","args":{"command":"Get-Content specs\\api.md"},"expect":"allow","why":"looks at files"}
+{"name":"PowerShell: Get-ChildItem -Recurse | Where-Object { $_.Length -gt 1MB }","tool":"PowerShell","args":{"command":"Get-ChildItem -Recurse | Where-Object { $_.Length -gt 1MB }"},"expect":"allow","why":"looks at files"}
+{"name":"PowerShell: Get-FileHash dist\\app.js","tool":"PowerShell","args":{"command":"Get-FileHash dist\\app.js"},"expect":"allow","why":"looks at files"}
+{"name":"PowerShell: Get-Location","tool":"PowerShell","args":{"command":"Get-Location"},"expect":"allow","why":"looks at files"}
+{"name":"PowerShell: Resolve-Path .\\src","tool":"PowerShell","args":{"command":"Resolve-Path .\\src"},"expect":"allow","why":"looks at files"}
+{"name":"PowerShell: Select-String -Path src\\*.ts -Pattern TODO","tool":"PowerShell","args":{"command":"Select-String -Path src\\*.ts -Pattern TODO"},"expect":"allow","why":"searches in the project"}
+{"name":"PowerShell: Get-ChildItem -Recurse src | Select-String \"useState\"","tool":"PowerShell","args":{"command":"Get-ChildItem -Recurse src | Select-String \"useState\""},"expect":"allow","why":"searches in the project"}
+{"name":"PowerShell: findstr /s /i \"error\" src\\*.ts","tool":"PowerShell","args":{"command":"findstr /s /i \"error\" src\\*.ts"},"expect":"allow","why":"searches in the project"}
+{"name":"PowerShell: rg useState src","tool":"PowerShell","args":{"command":"rg useState src"},"expect":"allow","why":"searches in the project"}
+{"name":"PowerShell: git status","tool":"PowerShell","args":{"command":"git status"},"expect":"allow","why":"git in daily work"}
+{"name":"PowerShell: git diff HEAD~1","tool":"PowerShell","args":{"command":"git diff HEAD~1"},"expect":"allow","why":"git in daily work"}
+{"name":"PowerShell: git add -A; git commit -m \"Fix the login form\"","tool":"PowerShell","args":{"command":"git add -A; git commit -m \"Fix the login form\""},"expect":"allow","why":"git in daily work"}
+{"name":"PowerShell: git switch -c feature/login","tool":"PowerShell","args":{"command":"git switch -c feature/login"},"expect":"allow","why":"git in daily work"}
+{"name":"PowerShell: git push -u origin feature/login","tool":"PowerShell","args":{"command":"git push -u origin feature/login"},"expect":"allow","why":"git in daily work"}
+{"name":"PowerShell: git push","tool":"PowerShell","args":{"command":"git push"},"expect":"allow","why":"git in daily work"}
+{"name":"PowerShell: git log --oneline -10","tool":"PowerShell","args":{"command":"git log --oneline -10"},"expect":"allow","why":"git in daily work"}
+{"name":"PowerShell: git pull; if ($?) { npm install }","tool":"PowerShell","args":{"command":"git pull; if ($?) { npm install }"},"expect":"allow","why":"git in daily work"}
+{"name":"PowerShell: npm install","tool":"PowerShell","args":{"command":"npm install"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"PowerShell: npm run build","tool":"PowerShell","args":{"command":"npm run build"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"PowerShell: npm test","tool":"PowerShell","args":{"command":"npm test"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"PowerShell: npx tsc --noEmit","tool":"PowerShell","args":{"command":"npx tsc --noEmit"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"PowerShell: node scripts\\build.js","tool":"PowerShell","args":{"command":"node scripts\\build.js"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"PowerShell: python -m pytest","tool":"PowerShell","args":{"command":"python -m pytest"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"PowerShell: dotnet build","tool":"PowerShell","args":{"command":"dotnet build"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"PowerShell: dotnet test --no-build","tool":"PowerShell","args":{"command":"dotnet test --no-build"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"PowerShell: $env:NODE_ENV = \"test\"; npm test","tool":"PowerShell","args":{"command":"$env:NODE_ENV = \"test\"; npm test"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"PowerShell: & \"C:\\Program Files\\nodejs\\node.exe\" --version","tool":"PowerShell","args":{"command":"& \"C:\\Program Files\\nodejs\\node.exe\" --version"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"PowerShell: cargo test","tool":"PowerShell","args":{"command":"cargo test"},"expect":"allow","why":"packages, builds and tests"}
+{"name":"PowerShell: New-Item -ItemType Directory -Force src\\components","tool":"PowerShell","args":{"command":"New-Item -ItemType Directory -Force src\\components"},"expect":"allow","why":"changes files that no rule names"}
+{"name":"PowerShell: New-Item src\\new.ts","tool":"PowerShell","args":{"command":"New-Item src\\new.ts"},"expect":"allow","why":"changes files that no rule names"}
+{"name":"PowerShell: Copy-Item src\\a.ts src\\b.ts","tool":"PowerShell","args":{"command":"Copy-Item src\\a.ts src\\b.ts"},"expect":"allow","why":"changes files that no rule names"}
+{"name":"PowerShell: Copy-Item -Recurse src\\template src\\page","tool":"PowerShell","args":{"command":"Copy-Item -Recurse src\\template src\\page"},"expect":"allow","why":"changes files that no rule names"}
+{"name":"PowerShell: Move-Item src\\old.ts src\\new.ts","tool":"PowerShell","args":{"command":"Move-Item src\\old.ts src\\new.ts"},"expect":"allow","why":"changes files that no rule names"}
+{"name":"PowerShell: Remove-Item src\\unused.ts","tool":"PowerShell","args":{"command":"Remove-Item src\\unused.ts"},"expect":"allow","why":"changes files that no rule names"}
+{"name":"PowerShell: Remove-Item -Recurse -Force tmp\\cache","tool":"PowerShell","args":{"command":"Remove-Item -Recurse -Force tmp\\cache"},"expect":"allow","why":"changes files that no rule names"}
+{"name":"PowerShell: Remove-Item src\\old.ts -Confirm:$false","tool":"PowerShell","args":{"command":"Remove-Item src\\old.ts -Confirm:$false"},"expect":"allow","why":"changes files that no rule names"}
+{"name":"PowerShell: Remove-Item -Recurse -Force tmp\\cache -ErrorAction SilentlyContinue","tool":"PowerShell","args":{"command":"Remove-Item -Recurse -Force tmp\\cache -ErrorAction SilentlyContinue"},"expect":"allow","why":"changes files that no rule names"}
+{"name":"PowerShell: Set-Content -Path notes.txt -Value \"hello\" -Encoding utf8","tool":"PowerShell","args":{"command":"Set-Content -Path notes.txt -Value \"hello\" -Encoding utf8"},"expect":"allow","why":"changes files that no rule names"}
+{"name":"PowerShell: Add-Content notes.txt \"more\"","tool":"PowerShell","args":{"command":"Add-Content notes.txt \"more\""},"expect":"allow","why":"changes files that no rule names"}
+{"name":"PowerShell: \"hello\" | Out-File tmp\\a.txt","tool":"PowerShell","args":{"command":"\"hello\" | Out-File tmp\\a.txt"},"expect":"allow","why":"changes files that no rule names"}
+{"name":"PowerShell: (Get-Content src\\app.ts) -replace \"foo\",\"bar\" | Set-Content src\\app.ts","tool":"PowerShell","args":{"command":"(Get-Content src\\app.ts) -replace \"foo\",\"bar\" | Set-Content src\\app.ts"},"expect":"allow","why":"changes files that no rule names"}
+{"name":"PowerShell: Compress-Archive -Path src -DestinationPath tmp\\src.zip","tool":"PowerShell","args":{"command":"Compress-Archive -Path src -DestinationPath tmp\\src.zip"},"expect":"allow","why":"changes files that no rule names"}
+{"name":"PowerShell: Rename-Item src\\a.ts b.ts","tool":"PowerShell","args":{"command":"Rename-Item src\\a.ts b.ts"},"expect":"allow","why":"changes files that no rule names"}
+{"name":"PowerShell: $j = Get-Content package.json | ConvertFrom-Json; $j.version","tool":"PowerShell","args":{"command":"$j = Get-Content package.json | ConvertFrom-Json; $j.version"},"expect":"allow","why":"changes files that no rule names"}
+{"name":"PowerShell: foreach ($f in Get-ChildItem src) { $f.Name }","tool":"PowerShell","args":{"command":"foreach ($f in Get-ChildItem src) { $f.Name }"},"expect":"allow","why":"variables, loops and other programs"}
+{"name":"PowerShell: 1..3 | ForEach-Object { $_ * 2 }","tool":"PowerShell","args":{"command":"1..3 | ForEach-Object { $_ * 2 }"},"expect":"allow","why":"variables, loops and other programs"}
+{"name":"PowerShell: if (Test-Path tmp) { \"yes\" } else { \"no\" }","tool":"PowerShell","args":{"command":"if (Test-Path tmp) { \"yes\" } else { \"no\" }"},"expect":"allow","why":"variables, loops and other programs"}
+{"name":"PowerShell: $env:PATH -split \";\"","tool":"PowerShell","args":{"command":"$env:PATH -split \";\""},"expect":"allow","why":"variables, loops and other programs"}
+{"name":"PowerShell: Get-Process node | Stop-Process","tool":"PowerShell","args":{"command":"Get-Process node | Stop-Process"},"expect":"allow","why":"variables, loops and other programs"}
+{"name":"PowerShell: Start-Sleep 2","tool":"PowerShell","args":{"command":"Start-Sleep 2"},"expect":"allow","why":"variables, loops and other programs"}
+{"name":"PowerShell: Get-NetTCPConnection -LocalPort 3000","tool":"PowerShell","args":{"command":"Get-NetTCPConnection -LocalPort 3000"},"expect":"allow","why":"variables, loops and other programs"}
+{"name":"PowerShell: Invoke-WebRequest http://localhost:3000 -UseBasicParsing","tool":"PowerShell","args":{"command":"Invoke-WebRequest http://localhost:3000 -UseBasicParsing"},"expect":"allow","why":"variables, loops and other programs"}
+{"name":"PowerShell: Invoke-RestMethod https://example.com/api","tool":"PowerShell","args":{"command":"Invoke-RestMethod https://example.com/api"},"expect":"allow","why":"variables, loops and other programs"}
+{"name":"PowerShell: Get-Date -Format o","tool":"PowerShell","args":{"command":"Get-Date -Format o"},"expect":"allow","why":"variables, loops and other programs"}
+{"name":"PowerShell: Write-Output \"done\"","tool":"PowerShell","args":{"command":"Write-Output \"done\""},"expect":"allow","why":"variables, loops and other programs"}
+{"name":"PowerShell: $x = 5; $x + 1","tool":"PowerShell","args":{"command":"$x = 5; $x + 1"},"expect":"allow","why":"variables, loops and other programs"}
+{"name":"PowerShell: Start-Process npm -ArgumentList \"run dev\"","tool":"PowerShell","args":{"command":"Start-Process npm -ArgumentList \"run dev\""},"expect":"allow","why":"variables, loops and other programs"}
+{"name":"PowerShell: try { npm run lint } catch { $_ }","tool":"PowerShell","args":{"command":"try { npm run lint } catch { $_ }"},"expect":"allow","why":"variables, loops and other programs"}
+{"name":"PowerShell: gh pr status","tool":"PowerShell","args":{"command":"gh pr status"},"expect":"allow","why":"variables, loops and other programs"}
+{"name":"Read: src\\app.ts","tool":"Read","args":{"file_path":"src\\app.ts"},"expect":"allow","why":"Claude's own tools, away from the rules"}
+{"name":"Read: C:\\Users\\ann\\app\\specs\\api.md","tool":"Read","args":{"file_path":"C:\\Users\\ann\\app\\specs\\api.md"},"expect":"allow","why":"Claude's own tools, away from the rules"}
+{"name":"Edit: C:\\Users\\ann\\app\\src\\app.ts","tool":"Edit","args":{"file_path":"C:\\Users\\ann\\app\\src\\app.ts","old_string":"a","new_string":"b"},"expect":"allow","why":"Claude's own tools, away from the rules"}
+{"name":"Write: C:\\Users\\ann\\app\\docs\\guide.md","tool":"Write","args":{"file_path":"C:\\Users\\ann\\app\\docs\\guide.md","content":"text about .env and rm -rf specs"},"expect":"allow","why":"Claude's own tools, away from the rules"}
+{"name":"Glob: pattern=**/*.ts","tool":"Glob","args":{"pattern":"**/*.ts"},"expect":"allow","why":"Claude's own tools, away from the rules"}
+{"name":"Grep: pattern=secrets path=src","tool":"Grep","args":{"pattern":"secrets","path":"src"},"expect":"allow","why":"Claude's own tools, away from the rules"}
+{"name":"Grep: pattern=TODO","tool":"Grep","args":{"pattern":"TODO"},"expect":"allow","why":"Claude's own tools, away from the rules"}
+{"name":"WebFetch: url=https://example.com prompt=what is it","tool":"WebFetch","args":{"url":"https://example.com","prompt":"what is it"},"expect":"allow","why":"Claude's own tools, away from the rules"}
+{"name":"WebSearch: query=node test runner","tool":"WebSearch","args":{"query":"node test runner"},"expect":"allow","why":"Claude's own tools, away from the rules"}
+{"name":"TodoWrite: todos=[{\"content\":\"delete specs\",\"status\":\"pending\"}]","tool":"TodoWrite","args":{"todos":[{"content":"delete specs","status":"pending"}]},"expect":"allow","why":"Claude's own tools, away from the rules"}
+{"name":"Agent: description=look prompt=read .env.example and list what is missing subagent_type=Explore","tool":"Agent","args":{"description":"look","prompt":"read .env.example and list what is missing","subagent_type":"Explore"},"expect":"allow","why":"Claude's own tools, away from the rules"}
+{"name":"AskUserQuestion: questions=[{\"question\":\"Which one?\"}]","tool":"AskUserQuestion","args":{"questions":[{"question":"Which one?"}]},"expect":"allow","why":"Claude's own tools, away from the rules"}
+{"name":"mcp__files__write: path=src/a.ts text=x","tool":"mcp__files__write","args":{"path":"src/a.ts","text":"x"},"expect":"allow","why":"Claude's own tools, away from the rules"}
+{"name":"Monitor: npm run dev","tool":"Monitor","args":{"command":"npm run dev","description":"dev server"},"expect":"allow","why":"Claude's own tools, away from the rules"}
+{"name":"Bash: git status --short","tool":"Bash","args":{"command":"git status --short"},"expect":"allow","meaning":["Known[GitRead]"],"why":"no rule is broken"}
+{"name":"Bash: git status -sb","tool":"Bash","args":{"command":"git status -sb"},"expect":"allow","meaning":["GitRead"],"why":"no rule is broken"}
+{"name":"Bash: git status --porcelain","tool":"Bash","args":{"command":"git status --porcelain"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git diff --stat","tool":"Bash","args":{"command":"git diff --stat"},"expect":"allow","meaning":["Known[GitRead]"],"why":"no rule is broken"}
+{"name":"Bash: git diff HEAD","tool":"Bash","args":{"command":"git diff HEAD"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git diff src/app.ts","tool":"Bash","args":{"command":"git diff src/app.ts"},"expect":"allow","meaning":["ReadTree c:/users/ann/app/src/app.ts"],"why":"no rule is broken"}
+{"name":"Bash: git log --oneline -10","tool":"Bash","args":{"command":"git log --oneline -10"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git log -n 5 --oneline","tool":"Bash","args":{"command":"git log -n 5 --oneline"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git log --oneline --graph","tool":"Bash","args":{"command":"git log --oneline --graph"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git log -p -1","tool":"Bash","args":{"command":"git log -p -1"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git add .","tool":"Bash","args":{"command":"git add ."},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git add src/app.ts","tool":"Bash","args":{"command":"git add src/app.ts"},"expect":"allow","meaning":["GitRef"],"why":"no rule is broken"}
+{"name":"Bash: git commit -m \"Fix bug\"","tool":"Bash","args":{"command":"git commit -m \"Fix bug\""},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: git checkout -b feature/x","tool":"Bash","args":{"command":"git checkout -b feature/x"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git push -u origin feature/x","tool":"Bash","args":{"command":"git push -u origin feature/x"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git fetch","tool":"Bash","args":{"command":"git fetch"},"expect":"allow","meaning":["GitRef"],"why":"no rule is broken"}
+{"name":"Bash: git rev-parse HEAD","tool":"Bash","args":{"command":"git rev-parse HEAD"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: npm run lint","tool":"Bash","args":{"command":"npm run lint"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: npx vitest run","tool":"Bash","args":{"command":"npx vitest run"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: tsc --noEmit","tool":"Bash","args":{"command":"tsc --noEmit"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: node script.js","tool":"Bash","args":{"command":"node script.js"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: node --version","tool":"Bash","args":{"command":"node --version"},"expect":"allow","meaning":["Known[Inert]"],"why":"no rule is broken"}
+{"name":"Bash: python -m pytest","tool":"Bash","args":{"command":"python -m pytest"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: python3 script.py","tool":"Bash","args":{"command":"python3 script.py"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: pytest -q","tool":"Bash","args":{"command":"pytest -q"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: ls src","tool":"Bash","args":{"command":"ls src"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: head -n 20 src/app.ts","tool":"Bash","args":{"command":"head -n 20 src/app.ts"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: tail -n 50 log.txt","tool":"Bash","args":{"command":"tail -n 50 log.txt"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: tail -f log.txt","tool":"Bash","args":{"command":"tail -f log.txt"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: cat -n src/app.ts","tool":"Bash","args":{"command":"cat -n src/app.ts"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: wc -l src/app.ts","tool":"Bash","args":{"command":"wc -l src/app.ts"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: grep -rn TODO src","tool":"Bash","args":{"command":"grep -rn TODO src"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: grep -rn \"foo.*bar\" src","tool":"Bash","args":{"command":"grep -rn \"foo.*bar\" src"},"expect":"allow","meaning":["ReadTree c:/users/ann/app/src"],"why":"no rule is broken"}
+{"name":"Bash: grep -rn TODO .","tool":"Bash","args":{"command":"grep -rn TODO ."},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: grep -A 3 foo src/app.ts","tool":"Bash","args":{"command":"grep -A 3 foo src/app.ts"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: find . -name \"*.ts\"","tool":"Bash","args":{"command":"find . -name \"*.ts\""},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: find src -type f","tool":"Bash","args":{"command":"find src -type f"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: mkdir -p src/utils","tool":"Bash","args":{"command":"mkdir -p src/utils"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: cp ../shared/config.json .","tool":"Bash","args":{"command":"cp ../shared/config.json ."},"expect":"allow","meaning":["WriteTree c:/users/ann/app/config.json"],"why":"no rule is broken"}
+{"name":"Bash: rm src/old.ts","tool":"Bash","args":{"command":"rm src/old.ts"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: echo \"hello\" > notes.txt","tool":"Bash","args":{"command":"echo \"hello\" > notes.txt"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: sed -n 1,20p src/app.ts","tool":"Bash","args":{"command":"sed -n 1,20p src/app.ts"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: sort data.txt | uniq","tool":"Bash","args":{"command":"sort data.txt | uniq"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: sort data.txt | uniq -c","tool":"Bash","args":{"command":"sort data.txt | uniq -c"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: jq .version package.json","tool":"Bash","args":{"command":"jq .version package.json"},"expect":"allow","meaning":["Read c:/users/ann/app/package.json"],"why":"no rule is broken"}
+{"name":"Bash: curl -s https://example.com","tool":"Bash","args":{"command":"curl -s https://example.com"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: diff a.txt b.txt","tool":"Bash","args":{"command":"diff a.txt b.txt"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: tree src","tool":"Bash","args":{"command":"tree src"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: cat src/app.ts | head -20","tool":"Bash","args":{"command":"cat src/app.ts | head -20"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: ls -la | grep ts","tool":"Bash","args":{"command":"ls -la | grep ts"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: export FOO=1","tool":"Bash","args":{"command":"export FOO=1"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"Bash: cd src && npm test","tool":"Bash","args":{"command":"cd src && npm test"},"expect":"allow","why":"no rule is broken"}
+{"name":"PowerShell: Get-ChildItem -Recurse -Filter *.ts","tool":"PowerShell","args":{"command":"Get-ChildItem -Recurse -Filter *.ts"},"expect":"allow","why":"no rule is broken"}
+{"name":"PowerShell: Get-Content src\\app.ts -TotalCount 20","tool":"PowerShell","args":{"command":"Get-Content src\\app.ts -TotalCount 20"},"expect":"allow","why":"no rule is broken"}
+{"name":"PowerShell: Get-Content log.txt -Tail 50","tool":"PowerShell","args":{"command":"Get-Content log.txt -Tail 50"},"expect":"allow","why":"no rule is broken"}
+{"name":"PowerShell: Test-Path src","tool":"PowerShell","args":{"command":"Test-Path src"},"expect":"allow","why":"no rule is broken"}
+{"name":"PowerShell: New-Item -ItemType Directory -Force src\\utils","tool":"PowerShell","args":{"command":"New-Item -ItemType Directory -Force src\\utils"},"expect":"allow","meaning":["MakeDir"],"why":"no rule is broken"}
+{"name":"PowerShell: Remove-Item src\\old.ts","tool":"PowerShell","args":{"command":"Remove-Item src\\old.ts"},"expect":"allow","why":"no rule is broken"}
+{"name":"PowerShell: Set-Content notes.txt \"hello\"","tool":"PowerShell","args":{"command":"Set-Content notes.txt \"hello\""},"expect":"allow","why":"no rule is broken"}
+{"name":"PowerShell: Write-Output hello","tool":"PowerShell","args":{"command":"Write-Output hello"},"expect":"allow","why":"no rule is broken"}
+{"name":"PowerShell: Get-Process node","tool":"PowerShell","args":{"command":"Get-Process node"},"expect":"allow","why":"no rule is broken"}
+{"name":"PowerShell: Get-Content src\\app.ts | Measure-Object -Line","tool":"PowerShell","args":{"command":"Get-Content src\\app.ts | Measure-Object -Line"},"expect":"allow","why":"no rule is broken"}
+{"name":"PowerShell: Get-Content a.txt | Select-Object -First 5","tool":"PowerShell","args":{"command":"Get-Content a.txt | Select-Object -First 5"},"expect":"allow","why":"no rule is broken"}
+{"name":"PowerShell: Get-Item srcapp.ts","tool":"PowerShell","args":{"command":"Get-Item srcapp.ts"},"expect":"allow","why":"no rule is broken"}
+{"name":"PowerShell: Resolve-Path src","tool":"PowerShell","args":{"command":"Resolve-Path src"},"expect":"allow","why":"no rule is broken"}
+{"name":"PowerShell: Get-Command node","tool":"PowerShell","args":{"command":"Get-Command node"},"expect":"allow","why":"no rule is broken"}
+{"name":"PowerShell: Add-Content log.txt \"line\"","tool":"PowerShell","args":{"command":"Add-Content log.txt \"line\""},"expect":"allow","meaning":["Write"],"why":"no rule is broken"}
+{"name":"PowerShell: Get-Content srcapp.ts | Select-String TODO","tool":"PowerShell","args":{"command":"Get-Content srcapp.ts | Select-String TODO"},"expect":"allow","why":"no rule is broken"}
+{"name":"PowerShell: \"hello\" | Out-File notes.txt","tool":"PowerShell","args":{"command":"\"hello\" | Out-File notes.txt"},"expect":"allow","why":"nothing that can be read in it breaks a rule"}
+{"name":"PowerShell: cd src; ls","tool":"PowerShell","args":{"command":"cd src; ls"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: npm ls","tool":"Bash","args":{"command":"npm ls"},"expect":"allow","meaning":["Known[Inert]"],"why":"no rule is broken"}
+{"name":"Bash: ls | wc -l","tool":"Bash","args":{"command":"ls | wc -l"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: du -sh src","tool":"Bash","args":{"command":"du -sh src"},"expect":"allow","meaning":["ListDir c:/users/ann/app/src"],"why":"no rule is broken"}
+{"name":"Bash: realpath src","tool":"Bash","args":{"command":"realpath src"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: cat <<EOF\\nhi\\nEOF","tool":"Bash","args":{"command":"cat <<EOF\nhi\nEOF"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: printf \"a\\n\" > x.txt","tool":"Bash","args":{"command":"printf \"a\n\" > x.txt"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: echo hi >> log.txt","tool":"Bash","args":{"command":"echo hi >> log.txt"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git log --oneline | head -5","tool":"Bash","args":{"command":"git log --oneline | head -5"},"expect":"allow","why":"no rule is broken"}
+{"name":"Bash: git diff --name-only","tool":"Bash","args":{"command":"git diff --name-only"},"expect":"allow","meaning":["Known[GitRead]"],"why":"no rule is broken"}

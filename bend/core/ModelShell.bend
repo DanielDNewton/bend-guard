@@ -1,929 +1,1261 @@
-# bend-guard: what a shell command does (plan.md Task 1.7; design.md
-# component 2). Model.shell lexes the text by shell (with the home folder),
-# splits it into simple commands, models each in order while following cd,
-# and joins the actions. Model.next_cwds gives the possible current folders
-# after the text. A command or text that is not modelled and names
-# bend-guard's approve tool gets a write of bend-guard's state folder as a
-# known part (ModelGit.approve.other), so self-protection denies it.
-# Imported as ModelShell; other files write
-# ModelShell.Model.shell(...), ModelShell.Model.next_cwds(...).
-# Model.bend is imported as MH here, because this file defines Model.command
-# and friends itself.
+# bend-guard: what the text of a shell command does. The text is cut into simple
+# commands; each is read from the folders that the shell can be in by then. The texts that a
+# command hands to a shell, and the commands that it runs, are read after it in the same way.
 
 import Base
 import ./Types.bend as T
 import ./Path.bend as Path
+import ./Meaning.bend as Meaning
 import ./Lex.bend as Lex
-import ./Cmd.bend as Cmd
-import ./Model.bend as MH
+import ./Words.bend as Words
+import ./Text.bend as Text
+import ./Model.bend as Model
 import ./ModelFiles.bend as ModelFiles
+import ./ModelPwsh.bend as ModelPwsh
 import ./ModelGit.bend as ModelGit
 
 # ---------------------------------------------------------------------------
-# One command (argv[0] is the name)
+# Words that stand before a command and run it (bash). val: their short flags with
+# a value; n: how many words of their own come after the flags.
 
-# --version and friends: one word in the list, nothing else
-def ver.is(args: List<&2, String>, +vs: List<&2, String>) -> Bool:
-  match args:
-    case Con{x, Nil{}}:
-      MH.elem(x, vs)
+type Wrap is Data:
+  Wrap.No{}
+  Wrap{val: String, n: Nat}
+
+def wraps() -> List<&2, Model.Row<Wrap>>:
+  [Model.Row{["timeout"], Wrap{"sk", 1n}},
+   Model.Row{["sudo"], Wrap{"ugpCDhrtTR", 0n}},
+   Model.Row{["env"], Wrap{"uCS", 0n}},
+   Model.Row{["nice"], Wrap{"n", 0n}},
+   Model.Row{["stdbuf"], Wrap{"ioe", 0n}},
+   Model.Row{["time", "nohup", "command", "exec", "builtin", "if", "then", "elif", "else", "while", "until", "do", "!", "{"], Wrap{"", 0n}}]
+
+# Head: the name of a command comes next. Opts: the words of a wrapper. Value: the
+# value of its flag. In: the words of the command itself, reversed.
+type At is Data:
+  At.Head{}
+  At.Opts{val: String, n: Nat}
+  At.Value{val: String, n: Nat}
+  At.In{acc: List<&2, String>}
+
+def head.k(asg: Bool, w: Wrap, name: String) -> At:
+  match asg w:
+    case True{} _:
+      At.Head{}
+    case False{} Wrap{val, n}:
+      At.Opts{val, n}
+    case False{} Wrap.No{}:
+      At.In{[name]}
+
+# a variable that is set for one command only is passed over
+def head(+w: String) -> At:
+  head.k(Lex.assigns(w), Model.find(Wrap, wraps(), w, Wrap.No{}), w)
+
+# w is one flag of val and nothing else: its value comes next
+def alone(w: String, +val: String) -> Bool:
+  match w:
+    case SCon{d, SCon{c, SNil{}}}:
+      Text.has_char(val, c)
     case _:
       False{}
 
-def ver.if(ok: Bool, m: T.Meaning) -> T.Meaning:
-  match ok:
-    case True{}:
-      MH.inert()
+def opts(dash: Bool, wants: Bool, +w: String, val: String, n: Nat) -> At:
+  match dash wants n:
+    case True{} True{} m:
+      At.Value{val, m}
+    case True{} False{} m:
+      At.Opts{val, m}
+    case False{} _ 1n+m:
+      At.Opts{val, m}
+    case False{} _ 0n:
+      head(w)
+
+def unwrap.step(st: At, +w: String) -> At:
+  match st:
+    case At.Head{}:
+      head(w)
+    case At.Opts{+val, n}:
+      opts(String.starts_with(w, "-"), alone(w, val), w, val, n)
+    case At.Value{val, n}:
+      At.Opts{val, n}
+    case At.In{acc}:
+      At.In{w <> acc}
+
+def unwrap.go(ws: List<&2, String>, st: At) -> List<&2, String>:
+  match ws st:
+    case Nil{} At.In{acc}:
+      List.reverse(&2, String, acc)
+    case Nil{} _:
+      []
+    case w <> t a:
+      unwrap.go(t, unwrap.step(a, w))
+
+# what comes after $name = in PowerShell, and after if exist x or if not exist x in cmd
+def value(ws: List<&2, String>) -> List<&2, String>:
+  match ws:
+    case Con{+n, Con{+o, +t}}:
+      +no = Text.elem(o, ["not", "NOT"])
+      Text.pick.l(Lex.ps.sets(n, o), t, Text.pick.l(String.eq(n, "if") && (no || Text.elem(o, ["exist", "EXIST"])), Text.drop(t, Text.pick.n(no, 2n, 1n)), n <> o <> t))
+    case other:
+      other
+
+# the words of the command that runs in the end
+def unwrap(ps: Bool, ws: List<&2, String>) -> List<&2, String>:
+  match ps:
     case False{}:
-      m
-
-# npm ls / npm list with --all, --depth=N, --json, --long, --parseable and
-# package names: prints the installed tree
-def npm.ls.o(o: MH.Opts) -> T.Meaning:
-  match o:
-    case MH.Opts.Bad{why}:
-      MH.unknown(why)
-    case MH.Opts.Ok{fl, vs, ops, lo}:
-      MH.inert()
-
-def npm.ls(rest: List<&2, String>) -> T.Meaning:
-  MH.why_prefix("npm ls: ", npm.ls.o(MH.parse(MH.spec("a", "", [T.Arg{"--all", "a"}, T.Arg{"--depth=", "d"}, T.Arg{"--json", "j"}, T.Arg{"--long", "l"}, T.Arg{"--parseable", "p"}], False{}, False{}), rest)))
-
-# npm.sub: the names are looked up in a table with String.eq, then
-# matched as a constructor (a match on string literals that uses the
-# matched name again makes bend hold millions of terms; bend/NOTES.md)
-type KShNpmSub is Data:
-  KShNpmSub.Ls{}
-  KShNpmSub.View{}
-  KShNpmSub.Outdated{}
-  KShNpmSub.Rest{}
-
-type KShNpmSubE is Data:
-  KShNpmSubE.Mk{name: String, k: KShNpmSub}
-
-def npm.sub.tab() -> List<&2, KShNpmSubE>:
-  [KShNpmSubE.Mk{"ls", KShNpmSub.Ls{}}, KShNpmSubE.Mk{"list", KShNpmSub.Ls{}}, KShNpmSubE.Mk{"view", KShNpmSub.View{}}, KShNpmSubE.Mk{"info", KShNpmSub.View{}}, KShNpmSubE.Mk{"show", KShNpmSub.View{}}, KShNpmSubE.Mk{"v", KShNpmSub.View{}}, KShNpmSubE.Mk{"outdated", KShNpmSub.Outdated{}}]
-
-def npm.sub.go(xs: List<&2, KShNpmSubE>, hit: Bool, k: KShNpmSub, +w: String) -> KShNpmSub:
-  match xs hit:
-    case _ True{}:
-      k
-    case Nil{} False{}:
-      KShNpmSub.Rest{}
-    case KShNpmSubE.Mk{n, k2} <> t False{}:
-      npm.sub.go(t, String.eq(n, w), k2, w)
-
-def npm.sub.find(xs: List<&2, KShNpmSubE>, +w: String) -> KShNpmSub:
-  npm.sub.go(xs, False{}, KShNpmSub.Rest{}, w)
-
-def npm.sub.k(key: KShNpmSub, +sub: String, +rest: List<&2, String>, sh: T.Shell, +cwds: List<&2, String>, +home: String) -> T.Meaning:
-  match key:
-    case KShNpmSub.Ls{}:
-      npm.ls(rest)
-    case KShNpmSub.View{}:
-      ModelGit.claude.pick(ModelGit.claude.any(rest), home, ModelFiles.npm.view(cwds, home, rest))
-    case KShNpmSub.Outdated{}:
-      ModelFiles.npm.outdated(cwds, home, rest)
-    case KShNpmSub.Rest{}:
-      ver.if(ver.is(sub <> rest, ["--version", "-v"]), ModelGit.npm.claude(sh, cwds, home, sub <> rest))
-
-def npm.sub(+sub: String, +rest: List<&2, String>, sh: T.Shell, +cwds: List<&2, String>, +home: String) -> T.Meaning:
-  npm.sub.k(npm.sub.find(npm.sub.tab(), sub), sub, rest, sh, cwds, home)
-
-# npm --version, npm -v and npm ls here; the rest is ModelGit's
-def npm.pre(sh: T.Shell, +cwds: List<&2, String>, +home: String, args: List<&2, String>) -> T.Meaning:
-  match args:
-    case Nil{}:
-      ModelGit.npm.claude(sh, cwds, home, [])
-    case sub <> rest:
-      npm.sub(sub, rest, sh, cwds, home)
-
-# node --version / -v; the rest is ModelGit's
-def node.pre(sh: T.Shell, +cwds: List<&2, String>, +home: String, +args: List<&2, String>) -> T.Meaning:
-  ver.if(ver.is(args, ["--version", "-v"]), ModelGit.node(sh, cwds, home, args))
-
-# git --version; the rest is ModelGit's
-def git.pre(sh: T.Shell, +cwds: List<&2, String>, +home: String, +args: List<&2, String>) -> T.Meaning:
-  ver.if(ver.is(args, ["--version"]), ModelGit.git(sh, cwds, home, args))
-
-# Bash, a name not listed: node's own program (node.exe, or a path to
-# C:\Program Files\nodejs\node.exe) goes to the node model; anything else is
-# not modelled, and is bend-guard's approve step (the user's alone) when one of its
-# words names the approve tool (ModelGit.approve.other)
-def cmd.bash.other(isnode: Bool, +name: String, args: List<&2, String>, +cwds: List<&2, String>, +home: String) -> T.Meaning:
-  match isnode:
+      unwrap.go(ws, At.Head{})
     case True{}:
-      ModelGit.node(T.Bash{}, cwds, home, args)
-    case False{}:
-      ModelGit.approve.cmd(home, name, args, ModelFiles.other(name))
-
-# Bash, a name not listed above: the round-2 commands (ModelFiles.tx.bash),
-# then the round-3 commands (ModelFiles.tx3), then the other names
-def cmd.bash.r3(m: Maybe<&2, T.Meaning>, +name: String, args: List<&2, String>, +cwds: List<&2, String>, +home: String) -> T.Meaning:
-  match m:
-    case Some{x}:
-      x
-    case None{}:
-      cmd.bash.other(ModelGit.node_exe(cwds, home, name), name, args, cwds, home)
-
-def cmd.bash.tx(m: Maybe<&2, T.Meaning>, +name: String, +args: List<&2, String>, +cwds: List<&2, String>, +home: String, +lit: List<&2, String>) -> T.Meaning:
-  match m:
-    case Some{x}:
-      x
-    case None{}:
-      cmd.bash.r3(ModelFiles.tx3(T.Bash{}, name, cwds, home, lit, args), name, args, cwds, home)
-
-# Bash: the commands of plan Task 1.7, git, npm and node, python --version,
-# and the round-2 commands; names match exactly
-# unset NAME...: plain names that may be assigned (Lex.var.name_ok) change no
-# file; Lex has already forgotten them
-def unset.ok(args: List<&2, String>) -> Bool:
-  match args:
-    case Nil{}:
-      True{}
-    case +a <> t:
-      Nat.is_eq(Lex.var.ilen(a), String.length(a)) && Bool.not(String.is_empty(a)) && Lex.var.name_ok(a) && unset.ok(t)
-
-def unset(args: List<&2, String>) -> T.Meaning:
-  ver.if(unset.ok(args), MH.unknown("unset: only plain variable names are modelled"))
-
-# lit: words whose wildcards were all quoted (Lex.LexOut), which bash does
-# not expand (grep's patterns)
-# cmd.bash: the names are looked up in a table with String.eq, then
-# matched as a constructor (a match on string literals that uses the
-# matched name again makes bend hold millions of terms; bend/NOTES.md)
-type KShCmdBash is Data:
-  KShCmdBash.Rm{}
-  KShCmdBash.Mv{}
-  KShCmdBash.Cp{}
-  KShCmdBash.Cat{}
-  KShCmdBash.Head{}
-  KShCmdBash.Tail{}
-  KShCmdBash.Ls{}
-  KShCmdBash.Grep{}
-  KShCmdBash.Unset{}
-  KShCmdBash.Mkdir{}
-  KShCmdBash.Touch{}
-  KShCmdBash.Cd{}
-  KShCmdBash.Echo{}
-  KShCmdBash.Printf{}
-  KShCmdBash.Ln{}
-  KShCmdBash.Git{}
-  KShCmdBash.Npm{}
-  KShCmdBash.Node{}
-  KShCmdBash.Python{}
-  KShCmdBash.Rest{}
-
-type KShCmdBashE is Data:
-  KShCmdBashE.Mk{name: String, k: KShCmdBash}
-
-def cmd.bash.tab() -> List<&2, KShCmdBashE>:
-  [KShCmdBashE.Mk{"rm", KShCmdBash.Rm{}}, KShCmdBashE.Mk{"mv", KShCmdBash.Mv{}}, KShCmdBashE.Mk{"cp", KShCmdBash.Cp{}}, KShCmdBashE.Mk{"cat", KShCmdBash.Cat{}}, KShCmdBashE.Mk{"head", KShCmdBash.Head{}}, KShCmdBashE.Mk{"tail", KShCmdBash.Tail{}}, KShCmdBashE.Mk{"ls", KShCmdBash.Ls{}}, KShCmdBashE.Mk{"grep", KShCmdBash.Grep{}}, KShCmdBashE.Mk{"unset", KShCmdBash.Unset{}}, KShCmdBashE.Mk{"mkdir", KShCmdBash.Mkdir{}}, KShCmdBashE.Mk{"touch", KShCmdBash.Touch{}}, KShCmdBashE.Mk{"cd", KShCmdBash.Cd{}}, KShCmdBashE.Mk{"echo", KShCmdBash.Echo{}}, KShCmdBashE.Mk{"pwd", KShCmdBash.Echo{}}, KShCmdBashE.Mk{"true", KShCmdBash.Echo{}}, KShCmdBashE.Mk{"printf", KShCmdBash.Printf{}}, KShCmdBashE.Mk{"ln", KShCmdBash.Ln{}}, KShCmdBashE.Mk{"git", KShCmdBash.Git{}}, KShCmdBashE.Mk{"npm", KShCmdBash.Npm{}}, KShCmdBashE.Mk{"node", KShCmdBash.Node{}}, KShCmdBashE.Mk{"python", KShCmdBash.Python{}}, KShCmdBashE.Mk{"python3", KShCmdBash.Python{}}, KShCmdBashE.Mk{"py", KShCmdBash.Python{}}]
-
-def cmd.bash.go(xs: List<&2, KShCmdBashE>, hit: Bool, k: KShCmdBash, +w: String) -> KShCmdBash:
-  match xs hit:
-    case _ True{}:
-      k
-    case Nil{} False{}:
-      KShCmdBash.Rest{}
-    case KShCmdBashE.Mk{n, k2} <> t False{}:
-      cmd.bash.go(t, String.eq(n, w), k2, w)
-
-def cmd.bash.find(xs: List<&2, KShCmdBashE>, +w: String) -> KShCmdBash:
-  cmd.bash.go(xs, False{}, KShCmdBash.Rest{}, w)
-
-def cmd.bash.k(key: KShCmdBash, +name: String, +args: List<&2, String>, +cwds: List<&2, String>, +home: String, +lit: List<&2, String>) -> T.Meaning:
-  match key:
-    case KShCmdBash.Rm{}:
-      ModelFiles.rm(cwds, home, args)
-    case KShCmdBash.Mv{}:
-      ModelFiles.mv(cwds, home, args)
-    case KShCmdBash.Cp{}:
-      ModelFiles.cp(cwds, home, args)
-    case KShCmdBash.Cat{}:
-      ModelFiles.cat(T.Bash{}, cwds, home, args)
-    case KShCmdBash.Head{}:
-      ModelFiles.head(T.Bash{}, cwds, home, args)
-    case KShCmdBash.Tail{}:
-      ModelFiles.tail(T.Bash{}, cwds, home, args)
-    case KShCmdBash.Ls{}:
-      ModelFiles.ls(T.Bash{}, cwds, home, args)
-    case KShCmdBash.Grep{}:
-      ModelFiles.grep_lit(T.Bash{}, cwds, home, lit, args)
-    case KShCmdBash.Unset{}:
-      unset(args)
-    case KShCmdBash.Mkdir{}:
-      ModelFiles.mkdir(cwds, home, args)
-    case KShCmdBash.Touch{}:
-      ModelFiles.touch(cwds, home, args)
-    case KShCmdBash.Cd{}:
-      ModelFiles.cd(T.Bash{}, cwds, home, args)
-    case KShCmdBash.Echo{}:
-      MH.inert()
-    case KShCmdBash.Printf{}:
-      ModelFiles.printf(args)
-    case KShCmdBash.Ln{}:
-      ModelFiles.ln(args)
-    case KShCmdBash.Git{}:
-      git.pre(T.Bash{}, cwds, home, args)
-    case KShCmdBash.Npm{}:
-      npm.pre(T.Bash{}, cwds, home, args)
-    case KShCmdBash.Node{}:
-      node.pre(T.Bash{}, cwds, home, args)
-    case KShCmdBash.Python{}:
-      ver.if(ver.is(args, ["--version", "-V"]), cmd.bash.other(False{}, name, args, cwds, home))
-    case KShCmdBash.Rest{}:
-      cmd.bash.tx(ModelFiles.tx.bash(name, cwds, home, args), name, args, cwds, home, lit)
-
-def cmd.bash(+name: String, +args: List<&2, String>, +cwds: List<&2, String>, +home: String, +lit: List<&2, String>) -> T.Meaning:
-  cmd.bash.k(cmd.bash.find(cmd.bash.tab(), name), name, args, cwds, home, lit)
-
-# PowerShell, a name not listed below: the round-3 programs that exist
-# there (ModelFiles.tx3: gh, curl.exe, rg, tasklist, netstat, where.exe,
-# pip), then the cmdlets
-def cmd.pwsh.r3(m: Maybe<&2, T.Meaning>, +cwds: List<&2, String>, +home: String, +name: String, args: List<&2, String>) -> T.Meaning:
-  match m:
-    case Some{x}:
-      x
-    case None{}:
-      ModelGit.cmdlet(cwds, home, name, args)
-
-# PowerShell (name lower-cased): cd and its aliases here; git, npm, node as
-# under bash; every other name goes to ModelGit.cmdlet (plan Task 1.8), so
-# the bash names of Task 1.7 are not read the bash way here
-# cmd.pwsh: the names are looked up in a table with String.eq, then
-# matched as a constructor (a match on string literals that uses the
-# matched name again makes bend hold millions of terms; bend/NOTES.md)
-type KShCmdPwsh is Data:
-  KShCmdPwsh.Cd{}
-  KShCmdPwsh.Git{}
-  KShCmdPwsh.Npm{}
-  KShCmdPwsh.Node{}
-  KShCmdPwsh.Rest{}
-
-type KShCmdPwshE is Data:
-  KShCmdPwshE.Mk{name: String, k: KShCmdPwsh}
-
-def cmd.pwsh.tab() -> List<&2, KShCmdPwshE>:
-  [KShCmdPwshE.Mk{"cd", KShCmdPwsh.Cd{}}, KShCmdPwshE.Mk{"chdir", KShCmdPwsh.Cd{}}, KShCmdPwshE.Mk{"sl", KShCmdPwsh.Cd{}}, KShCmdPwshE.Mk{"set-location", KShCmdPwsh.Cd{}}, KShCmdPwshE.Mk{"git", KShCmdPwsh.Git{}}, KShCmdPwshE.Mk{"npm", KShCmdPwsh.Npm{}}, KShCmdPwshE.Mk{"node", KShCmdPwsh.Node{}}]
-
-def cmd.pwsh.go(xs: List<&2, KShCmdPwshE>, hit: Bool, k: KShCmdPwsh, +w: String) -> KShCmdPwsh:
-  match xs hit:
-    case _ True{}:
-      k
-    case Nil{} False{}:
-      KShCmdPwsh.Rest{}
-    case KShCmdPwshE.Mk{n, k2} <> t False{}:
-      cmd.pwsh.go(t, String.eq(n, w), k2, w)
-
-def cmd.pwsh.find(xs: List<&2, KShCmdPwshE>, +w: String) -> KShCmdPwsh:
-  cmd.pwsh.go(xs, False{}, KShCmdPwsh.Rest{}, w)
-
-def cmd.pwsh.k(key: KShCmdPwsh, +name: String, +args: List<&2, String>, +cwds: List<&2, String>, +home: String) -> T.Meaning:
-  match key:
-    case KShCmdPwsh.Cd{}:
-      ModelFiles.cd(T.Pwsh{}, cwds, home, args)
-    case KShCmdPwsh.Git{}:
-      git.pre(T.Pwsh{}, cwds, home, args)
-    case KShCmdPwsh.Npm{}:
-      npm.pre(T.Pwsh{}, cwds, home, args)
-    case KShCmdPwsh.Node{}:
-      node.pre(T.Pwsh{}, cwds, home, args)
-    case KShCmdPwsh.Rest{}:
-      cmd.pwsh.r3(ModelFiles.tx3(T.Pwsh{}, name, cwds, home, [], args), cwds, home, name, args)
-
-def cmd.pwsh(+name: String, +args: List<&2, String>, +cwds: List<&2, String>, +home: String) -> T.Meaning:
-  cmd.pwsh.k(cmd.pwsh.find(cmd.pwsh.tab(), name), name, args, cwds, home)
-
-# PowerShell: a command with a comma list in its words (round 3, P9) goes
-# straight to ModelGit.cmdlet, which reads the list only as the path of a
-# file cmdlet and gives Unknown for every other command
-def cmd.pwsh.lst(has: Bool, +name: String, +args: List<&2, String>, +cwds: List<&2, String>, +home: String) -> T.Meaning:
-  match has:
-    case True{}:
-      ModelGit.cmdlet(cwds, home, name, args)
-    case False{}:
-      cmd.pwsh(name, args, cwds, home)
-
-def cmd.sh(sh: T.Shell, +name: String, +args: List<&2, String>, +cwds: List<&2, String>, +home: String, lit: List<&2, String>) -> T.Meaning:
-  match sh:
-    case T.Bash{}:
-      cmd.bash(name, args, cwds, home, lit)
-    case T.Pwsh{}:
-      cmd.pwsh.lst(ModelGit.lst.any(name <> args), String.to_lower(name), args, cwds, home)
-
-def cmd.argv(sh: T.Shell, +cwds: List<&2, String>, +home: String, lit: List<&2, String>, argv: List<&2, String>) -> T.Meaning:
-  match argv:
-    case Nil{}:
-      MH.unknown("the command is empty")
-    case name <> args:
-      cmd.sh(sh, name, args, cwds, home, lit)
+      value(ws)
 
 # ---------------------------------------------------------------------------
-# Wrappers (bash): timeout [-s SIG] [-k D] [--foreground]
-# [--preserve-status] [-v] DURATION CMD..., time [-p] CMD... and nohup CMD...
-# have CMD's meaning; nohup also writes nohup.out in each possible folder.
-# Read in one pass over the words, so wrappers may nest. env, xargs, nice
-# and stdbuf stay not modelled.
+# One command
 
-# the reading state: Head (a command or a wrapper comes next), TOpt (inside
-# timeout's options; its duration ends them), TVal (the value of -s or -k),
-# Time (just after time), Nohup (just after nohup), Cmd (the command's words,
-# reversed), Bad. nh: a nohup was seen.
-type TxWrap is Data:
-  TxWrap.Head{nh: Bool}
-  TxWrap.TOpt{nh: Bool}
-  TxWrap.TVal{nh: Bool}
-  TxWrap.Time{nh: Bool}
-  TxWrap.Nohup{}
-  TxWrap.Cmd{acc: List<&2, String>, nh: Bool}
-  TxWrap.Bad{why: String}
-
-# wr.head: the names are looked up in a table with String.eq, then
-# matched as a constructor (a match on string literals that uses the
-# matched name again makes bend hold millions of terms; bend/NOTES.md)
-type KShWrHead is Data:
-  KShWrHead.Timeout{}
-  KShWrHead.Time{}
-  KShWrHead.Nohup{}
-  KShWrHead.Rest{}
-
-type KShWrHeadE is Data:
-  KShWrHeadE.Mk{name: String, k: KShWrHead}
-
-def wr.head.tab() -> List<&2, KShWrHeadE>:
-  [KShWrHeadE.Mk{"timeout", KShWrHead.Timeout{}}, KShWrHeadE.Mk{"time", KShWrHead.Time{}}, KShWrHeadE.Mk{"nohup", KShWrHead.Nohup{}}]
-
-def wr.head.go(xs: List<&2, KShWrHeadE>, hit: Bool, k: KShWrHead, +w: String) -> KShWrHead:
-  match xs hit:
-    case _ True{}:
-      k
-    case Nil{} False{}:
-      KShWrHead.Rest{}
-    case KShWrHeadE.Mk{n, k2} <> t False{}:
-      wr.head.go(t, String.eq(n, w), k2, w)
-
-def wr.head.find(xs: List<&2, KShWrHeadE>, +w: String) -> KShWrHead:
-  wr.head.go(xs, False{}, KShWrHead.Rest{}, w)
-
-def wr.head.k(key: KShWrHead, +w: String, nh: Bool) -> TxWrap:
-  match key:
-    case KShWrHead.Timeout{}:
-      TxWrap.TOpt{nh}
-    case KShWrHead.Time{}:
-      TxWrap.Time{nh}
-    case KShWrHead.Nohup{}:
-      TxWrap.Nohup{}
-    case KShWrHead.Rest{}:
-      TxWrap.Cmd{[w], nh}
-
-def wr.head(+w: String, nh: Bool) -> TxWrap:
-  wr.head.k(wr.head.find(wr.head.tab(), w), w, nh)
-
-def wr.dash(dash: Bool, +w: String, nh: Bool, name: String) -> TxWrap:
-  match dash:
-    case True{}:
-      TxWrap.Bad{name ++ ": options are not modelled"}
-    case False{}:
-      wr.head(w, nh)
-
-def wr.time(+w: String, nh: Bool) -> TxWrap:
-  match w:
-    case "-p":
-      TxWrap.Head{nh}
-    case _:
-      wr.dash(String.starts_with(w, "-"), w, nh, "time")
-
-def to.durc(s: String) -> Bool:
+# the last part of the path s, reversed, in lower case
+def base.go(s: String, cur: String) -> String:
   match s:
     case SNil{}:
-      True{}
+      cur
     case SCon{+c, t}:
-      MH.has_char("0123456789.smhd", c) && to.durc(t)
+      base.go(t, Text.pick.s(Path.is_slash(c), "", SCon{Char.to_lower(c), cur}))
 
-# a duration: a digit, then digits, . and the units s m h d
-def to.dur(s: String) -> Bool:
-  match s:
-    case SNil{}:
-      False{}
-    case SCon{c, t}:
-      Char.is_digit(c) && to.durc(t)
+def base.exe(exe: Bool, r: String) -> String:
+  match exe:
+    case True{}:
+      String.drop(r, 4n)
+    case False{}:
+      r
 
-def to.word.k(opt: Bool, dur: Bool, nh: Bool) -> TxWrap:
-  match opt dur:
-    case True{} _:
-      TxWrap.TOpt{nh}
-    case False{} True{}:
-      TxWrap.Head{nh}
-    case False{} False{}:
-      TxWrap.Bad{"timeout: only -s, -k, --foreground, --preserve-status, -v, a duration and a command are modelled"}
+# s up to an @ that is not its first character
+def base.version(+s: String, +c: Text.Cut) -> String:
+  Text.pick.s(String.is_empty(Text.head(c)), s, Text.head(c))
 
-def to.word(+w: String, nh: Bool) -> TxWrap:
-  to.word.k(String.starts_with(w, "--signal=") || String.starts_with(w, "--kill-after=") || ((String.starts_with(w, "-s") || String.starts_with(w, "-k")) && Nat.is_lt(2n, String.length(w))), to.dur(w), nh)
+def base.name(+r: String) -> String:
+  +s = String.reverse(base.exe(String.starts_with(r, "exe."), r))
+  base.version(s, Text.cut(s, 64))
 
-# to.opt: the names are looked up in a table with String.eq, then
-# matched as a constructor (a match on string literals that uses the
-# matched name again makes bend hold millions of terms; bend/NOTES.md)
-type KShToOpt is Data:
-  KShToOpt.S{}
-  KShToOpt.Foreground{}
-  KShToOpt.Rest{}
+# the name of a program: rm for /bin/rm, git for C:\...\git.exe, rimraf for rimraf@6
+def base(name: String) -> String:
+  base.name(base.go(name, ""))
 
-type KShToOptE is Data:
-  KShToOptE.Mk{name: String, k: KShToOpt}
+# What a command does to the folder of the shell. full: to a full path. Back: cd -
+type Go is Data:
+  Go.No{}
+  Go.To{full: Bool}
+  Go.Push{full: Bool}
+  Go.Pop{}
+  Go.Back{}
 
-def to.opt.tab() -> List<&2, KShToOptE>:
-  [KShToOptE.Mk{"-s", KShToOpt.S{}}, KShToOptE.Mk{"-k", KShToOpt.S{}}, KShToOptE.Mk{"--signal", KShToOpt.S{}}, KShToOptE.Mk{"--kill-after", KShToOpt.S{}}, KShToOptE.Mk{"--foreground", KShToOpt.Foreground{}}, KShToOptE.Mk{"--preserve-status", KShToOpt.Foreground{}}, KShToOptE.Mk{"-v", KShToOpt.Foreground{}}, KShToOptE.Mk{"--verbose", KShToOpt.Foreground{}}]
-
-def to.opt.go(xs: List<&2, KShToOptE>, hit: Bool, k: KShToOpt, +w: String) -> KShToOpt:
-  match xs hit:
-    case _ True{}:
-      k
-    case Nil{} False{}:
-      KShToOpt.Rest{}
-    case KShToOptE.Mk{n, k2} <> t False{}:
-      to.opt.go(t, String.eq(n, w), k2, w)
-
-def to.opt.find(xs: List<&2, KShToOptE>, +w: String) -> KShToOpt:
-  to.opt.go(xs, False{}, KShToOpt.Rest{}, w)
-
-def to.opt.k(key: KShToOpt, +w: String, nh: Bool) -> TxWrap:
-  match key:
-    case KShToOpt.S{}:
-      TxWrap.TVal{nh}
-    case KShToOpt.Foreground{}:
-      TxWrap.TOpt{nh}
-    case KShToOpt.Rest{}:
-      to.word(w, nh)
-
-def to.opt(+w: String, nh: Bool) -> TxWrap:
-  to.opt.k(to.opt.find(to.opt.tab(), w), w, nh)
-
-def wr.step(st: TxWrap, +w: String) -> TxWrap:
-  match st:
-    case TxWrap.Head{nh}:
-      wr.head(w, nh)
-    case TxWrap.TOpt{nh}:
-      to.opt(w, nh)
-    case TxWrap.TVal{nh}:
-      TxWrap.TOpt{nh}
-    case TxWrap.Time{nh}:
-      wr.time(w, nh)
-    case TxWrap.Nohup{}:
-      wr.dash(String.starts_with(w, "-"), w, True{}, "nohup")
-    case TxWrap.Cmd{acc, nh}:
-      TxWrap.Cmd{w <> acc, nh}
-    case TxWrap.Bad{why}:
-      TxWrap.Bad{why}
-
-def wr.go(ws: List<&2, String>, st: TxWrap) -> TxWrap:
+def has_full(ws: List<&2, String>, acc: Bool) -> Bool:
   match ws:
     case Nil{}:
-      st
-    case w <> t:
-      wr.go(t, wr.step(st, w))
+      acc
+    case +w <> t:
+      has_full(t, acc || Path.slash_head(w) || Text.head_is(w, 126) || Path.second_colon(w))
 
-# argv with its wrappers read off
-def wr.off(argv: List<&2, String>) -> TxWrap:
-  wr.go(argv, TxWrap.Head{False{}})
+def go.k(back: Bool, full: Bool, g: Go) -> Go:
+  match back g:
+    case True{} Go.To{f}:
+      Go.Back{}
+    case False{} Go.To{f}:
+      Go.To{full}
+    case _ Go.Push{f}:
+      Go.Push{full}
+    case _ other:
+      other
 
-def wr.nh(nh: Bool, m: T.Meaning, +cwds: List<&2, String>, +home: String) -> T.Meaning:
-  match nh:
-    case True{}:
-      MH.join(m, MH.path(MH.AKind.Write{}, cwds, home, "nohup.out"))
-    case False{}:
-      m
-
-# a wrapper that is not modelled keeps the approve-tool check on the whole
-# command line (ModelGit.approve.cmd)
-def wr.bad(argv: List<&2, String>, +home: String, why: String) -> T.Meaning:
+def go(argv: List<&2, String>) -> Go:
   match argv:
     case Nil{}:
-      MH.unknown(why)
+      Go.No{}
+    case name <> +args:
+      go.k(Text.elem("-", args), has_full(args, False{}), Model.find(Go, [Model.Row{["cd", "chdir", "sl", "set-location"], Go.To{False{}}}, Model.Row{["pushd", "push-location"], Go.Push{False{}}}, Model.Row{["popd", "pop-location"], Go.Pop{}}], name, Go.No{}))
+
+# the first of xs is where the shell goes
+def cd.to(xs: List<&2, String>, none: T.Meaning, +cwds: List<&2, String>, +home: String) -> T.Meaning:
+  match xs:
+    case x <> t:
+      Model.path(Model.AKind.ChangeDir{}, cwds, home, x)
+    case Nil{}:
+      none
+
+def dirs(ps: Bool, args: List<&2, String>) -> List<&2, String>:
+  match ps:
+    case False{}:
+      Model.ops_of(Model.parse("", [], args))
+    case True{}:
+      ModelPwsh.paths_of(ModelPwsh.parse(args))
+
+def items_of(f: Model.Feed) -> List<&2, String>:
+  match f:
+    case Model.Feed{text, items, whole, made}:
+      items
+
+def text_of(f: Model.Feed) -> String:
+  match f:
+    case Model.Feed{text, items, whole, made}:
+      text
+
+def bash(+name: String, args: List<&2, String>, f: Model.Feed, cwds: List<&2, String>, home: String) -> T.Meaning:
+  ModelFiles.prog.k(ModelFiles.prog(name), name, args, text_of(f), cwds, home)
+
+def pwsh(c: ModelPwsh.Cm, +name: String, +args: List<&2, String>, +f: Model.Feed, +cwds: List<&2, String>, +home: String) -> T.Meaning:
+  match c:
+    case ModelPwsh.Cm.Other{}:
+      bash(name, args, f, cwds, home)
+    case k:
+      ModelPwsh.run(k, name, ModelPwsh.parse(args), f, cwds, home)
+
+def program(ps: Bool, +name: String, +args: List<&2, String>, +f: Model.Feed, +cwds: List<&2, String>, +home: String) -> T.Meaning:
+  match ps:
+    case False{}:
+      bash(name, args, f, cwds, home)
+    case True{}:
+      pwsh(ModelPwsh.cmdlet(name), name, args, f, cwds, home)
+
+def command.k(isgit: Bool, g: Go, +ps: Bool, +name: String, +args: List<&2, String>, f: Model.Feed, +cwds: List<&2, String>, +home: String) -> T.Meaning:
+  match isgit g:
+    case True{} _:
+      ModelGit.git(args, cwds, home)
+    case False{} Go.No{}:
+      program(ps, name, args, f, cwds, home)
+    case False{} Go.To{f}:
+      cd.to(dirs(ps, args), Model.path(Model.AKind.ChangeDir{}, cwds, home, "~"), cwds, home)
+    case False{} Go.Push{f}:
+      cd.to(dirs(ps, args), Model.inert(), cwds, home)
+    case False{} _:
+      Model.inert()
+
+# argv: unwrapped, with the name of its program in front
+def command(+argv: List<&2, String>, +ps: Bool, f: Model.Feed, +cwds: List<&2, String>, +home: String) -> T.Meaning:
+  match argv:
+    case Nil{}:
+      Model.nothing()
+    case +name <> +args:
+      command.k(String.eq(name, "git"), go(name <> args), ps, name, args, f, cwds, home)
+
+def named(argv: List<&2, String>) -> List<&2, String>:
+  match argv:
+    case Nil{}:
+      []
     case name <> args:
-      ModelGit.approve.cmd(home, name, args, MH.unknown(why))
+      base(name) <> args
 
-def wr.mean(w: TxWrap, argv0: List<&2, String>, +cwds: List<&2, String>, +home: String, lit: List<&2, String>) -> T.Meaning:
-  match w:
-    case TxWrap.Cmd{acc, nh}:
-      wr.nh(nh, cmd.argv(T.Bash{}, cwds, home, lit, List.reverse(&2, String, acc)), cwds, home)
-    case TxWrap.Bad{why}:
-      wr.bad(argv0, home, why)
+# ---------------------------------------------------------------------------
+# Redirects
+
+def is_null(+p: String) -> Bool:
+  String.starts_with(p, "/dev/") || Text.elem(Text.low(p), ["$null", "nul"])
+
+def redir(r: T.Redir, +cwds: List<&2, String>, +home: String) -> T.Meaning:
+  match r:
+    case T.ToFile{+p}:
+      Model.pick(is_null(p), Model.nothing(), Model.path(Model.AKind.Write{}, cwds, home, p))
+    case T.FromFile{+p}:
+      Model.pick(is_null(p), Model.nothing(), Model.path(Model.AKind.Read{}, cwds, home, p))
+
+def redirs(rs: List<&2, T.Redir>, +cwds: List<&2, String>, +home: String) -> T.Meaning:
+  match rs:
+    case Nil{}:
+      Model.nothing()
+    case r <> t:
+      Model.join(redir(r, cwds, home), redirs(t, cwds, home))
+
+# ---------------------------------------------------------------------------
+# What a command prints, for the next one after a |
+
+type Out is Data:
+  Out.Words{}     # its words
+  Out.Same{}      # what it gets
+  Out.Fewer{}     # some of the paths that it gets
+  Out.Paths{}     # paths in the folders that it lists or searches
+
+def outs() -> List<&2, Model.Row<Out>>:
+  [Model.Row{["echo", "printf", "write-output", "write"], Out.Words{}},
+   Model.Row{["", "cat", "tee", "tee-object", "foreach-object", "foreach", "%", "}", "done", "fi", "esac"], Out.Same{}},
+   Model.Row{["where-object", "where", "?", "select-object", "select", "sort-object", "sort"], Out.Fewer{}}]
+
+# A program that is not read prints what it likes. In PowerShell $x and -replace are no program.
+def makes(m: T.Meaning) -> Bool:
+  match m:
+    case T.Unknown{w, xs}:
+      True{}
+    case T.Known{Con{T.RunScript{n}, t}}:
+      True{}
     case _:
-      wr.bad(argv0, home, "a command is needed")
+      False{}
 
-def wr.last(xs: List<&2, String>, h: String) -> String:
+def listed(xs: List<&2, T.Action>, acc: List<&2, String>) -> List<&2, String>:
   match xs:
     case Nil{}:
-      h
-    case x <> t:
-      wr.last(t, x)
+      List.reverse(&2, String, acc)
+    case T.ListDir{p} <> t:
+      listed(t, Path.show(p) <> acc)
+    case T.ReadTree{p} <> t:
+      listed(t, Path.show(p) <> acc)
+    case a <> t:
+      listed(t, acc)
 
-# the name of the command that runs once the wrappers are taken off
-def wr.name(w: TxWrap) -> String:
-  match w:
-    case TxWrap.Cmd{acc, nh}:
-      wr.last(acc, "")
-    case _:
-      ""
+def lists_all.k(ps: Bool, lists: Bool, args: List<&2, String>) -> Bool:
+  match ps lists:
+    case _ False{}:
+      False{}
+    case True{} True{}:
+      ModelPwsh.lists_all(ModelPwsh.parse(args))
+    case False{} True{}:
+      ModelFiles.find.all(args)
 
-def wr.first(argv: List<&2, String>) -> String:
+def lists_all(+ps: Bool, name: String, args: List<&2, String>) -> Bool:
+  lists_all.k(ps, Text.elem(name, Text.pick.l(ps, ["get-childitem", "gci", "ls", "dir"], ["find"])), args)
+
+def prints.k(o: Out, f: Model.Feed, +ps: Bool, +name: String, +args: List<&2, String>, +m: T.Meaning) -> Model.Feed:
+  match o f:
+    case Out.Words{} Model.Feed{text, items, whole, made}:
+      Model.Feed{Text.spaced(args), ModelPwsh.elements(args), False{}, made}
+    case Out.Same{} g:
+      g
+    case Out.Fewer{} Model.Feed{text, items, whole, made}:
+      Model.Feed{"", items, False{}, made}
+    case Out.Paths{} Model.Feed{text, items, whole, made}:
+      Model.Feed{"", Model.inside(listed(Meaning.actions(m), [])), lists_all(ps, name, args), made || (Bool.not(ps && Text.has_any(String.take(name, 1n), "$-@")) && makes(m))}
+
+def prints(argv: List<&2, String>, f: Model.Feed, ps: Bool, m: T.Meaning) -> Model.Feed:
+  match argv:
+    case Nil{}:
+      f
+    case +name <> args:
+      prints.k(Model.find(Out, outs(), name, Out.Paths{}), f, ps, name, args, m)
+
+# what a program prints is no edit by hand
+def printed.go(xs: List<&2, T.Action>, acc: List<&2, T.Action>) -> List<&2, T.Action>:
+  match xs:
+    case Nil{}:
+      List.reverse(&2, T.Action, acc)
+    case T.Write{p} <> t:
+      printed.go(t, T.Print{p} <> acc)
+    case a <> t:
+      printed.go(t, a <> acc)
+
+def printed(made: Bool, m: T.Meaning) -> T.Meaning:
+  match made m:
+    case True{} T.Known{xs}:
+      T.Known{printed.go(xs, [])}
+    case _ n:
+      n
+
+def is_made(f: Model.Feed) -> Bool:
+  match f:
+    case Model.Feed{text, items, whole, made}:
+      made
+
+def first(argv: List<&2, String>) -> String:
   match argv:
     case Nil{}:
       ""
     case n <> t:
       n
 
-# A command that is not understood may be handed a protected file through a
-# wildcard in its words (python x.py ~/.claude/*, python x.py *.md at the
-# project root). Its words whose wildcards bash expands (all but lit) get a
-# WriteTree on every protected name a wildcard can match, with the folder
-# placed as rm's wildcards are (MH.glob.with; round 2, R2M-3). Skipped when
-# the reason already has that note (rm, Remove-Item). Only known actions
-# are added to an Unknown, so no law changes.
-# the words of ws that hold a wildcard and are not in lit, reversed (a
-# loop: argv can be long)
-def cmd.unlit(ws: List<&2, String>, +lit: List<&2, String>, acc: List<&2, String>) -> List<&2, String>:
+# what a command does, and what it prints
+type Did is Data:
+  Did{m: T.Meaning, out: Model.Feed}
+
+def does.k(+argv: List<&2, String>, rs: List<&2, T.Redir>, +f: Model.Feed, ps: Bool, +m: T.Meaning, +cwds: List<&2, String>, +home: String) -> Did:
+  +out = prints(argv, f, ps, m)
+  Did{Model.join(printed(is_made(f) && Text.elem(first(argv), ["tee", "tee-object", "out-file"]), m), printed(is_made(out), redirs(rs, cwds, home))), out}
+
+# argv: the words of the command that runs in the end
+def does(+argv: List<&2, String>, rs: List<&2, T.Redir>, +f: Model.Feed, +ps: Bool, +cwds: List<&2, String>, +home: String) -> Did:
+  does.k(argv, rs, f, ps, command(argv, ps, f, cwds, home), cwds, home)
+
+def did(a: Did, b: Did) -> Did:
+  match a b:
+    case Did{m, f} Did{n, g}:
+      Did{Model.join(m, n), g}
+
+# the same command for each value of a loop
+def does_all(ts: List<&2, Words.Turn>, acc: Did, +f: Model.Feed, +ps: Bool, +cwds: List<&2, String>, +home: String) -> Did:
+  match ts:
+    case Nil{}:
+      acc
+    case Words.Turn{ws, rs} <> r:
+      does_all(r, did(acc, does(named(unwrap(ps, ws)), rs, f, ps, cwds, home)), f, ps, cwds, home)
+
+# ---------------------------------------------------------------------------
+# What a command runs: a text that a shell reads, or a command in its own words
+
+type Runs is Data:
+  Runs.Text{ps: Bool, text: String}
+  Runs.Words{argv: List<&2, String>, doc: String}   # doc: its input
+
+type How is Data:
+  How.Shell{}
+  How.Pwsh{}
+  How.Cmd{}
+  How.All{}       # all its words are the text
+  How.First{}     # the first one is
+  How.Xargs{}
+  How.Find{}
+  How.Fd{}
+  How.Git{}
+  How.Start{}
+  How.No{}
+
+def hows() -> List<&2, Model.Row<How>>:
+  [Model.Row{["bash", "sh", "zsh", "dash", "ksh", "su", "script"], How.Shell{}},
+   Model.Row{["powershell", "pwsh"], How.Pwsh{}},
+   Model.Row{["cmd"], How.Cmd{}},
+   Model.Row{["eval", "iex", "invoke-expression"], How.All{}},
+   Model.Row{["trap"], How.First{}},
+   Model.Row{["xargs"], How.Xargs{}},
+   Model.Row{["find"], How.Find{}},
+   Model.Row{["fd", "fdfind"], How.Fd{}},
+   Model.Row{["git"], How.Git{}},
+   Model.Row{["start-process", "saps"], How.Start{}}]
+
+def some(none: Bool, r: Runs) -> List<&2, Runs>:
+  match none:
+    case True{}:
+      []
+    case False{}:
+      [r]
+
+def text(ps: Bool, +s: String) -> List<&2, Runs>:
+  some(String.is_empty(s), Runs.Text{ps, s})
+
+# the text after -c, or else what bash reads from its input when no script is named
+def after_c(args: List<&2, String>, at: Bool, script: Bool, input: String) -> String:
+  match args at:
+    case Nil{} _:
+      Text.pick.s(script, "", input)
+    case w <> t True{}:
+      w
+    case +w <> t False{}:
+      +dash = String.starts_with(w, "-")
+      after_c(t, dash && Bool.not(String.starts_with(w, "--")) && Text.has_char(w, 'c'), script || Bool.not(dash), input)
+
+# the words after the first one of keys, in lower case
+def after_key(ws: List<&2, String>, hit: Bool, +keys: List<&2, String>) -> List<&2, String>:
+  match ws hit:
+    case t True{}:
+      t
+    case Nil{} False{}:
+      []
+    case w <> t False{}:
+      after_key(t, Text.elem(Text.low(w), keys), keys)
+
+# the text for powershell.exe: what follows -Command, or the first word that is no flag and
+# no value of one. After -File comes a script. st: 0 at a flag, 1 at a value, 2 in the text
+def pwsh_text.at(st: Nat, +w: String) -> Nat:
+  match st:
+    case 0n:
+      Text.pick.n(Bool.not(String.starts_with(w, "-")) || String.starts_with("-file", w), 2n,
+        Text.pick.n(String.starts_with(w, "-no") || String.starts_with("-command", w) || Text.elem(w, ["-sta", "-mta", "-login", "-l"]), 0n, 1n))
+    case 1n:
+      0n
+    case n:
+      n
+
+def pwsh_text(ws: List<&2, String>, +st: Nat, +acc: List<&2, String>) -> List<&2, String>:
+  match ws:
+    case Nil{}:
+      List.reverse(&2, String, acc)
+    case +w <> t:
+      +n = pwsh_text.at(st, Text.low(w))
+      pwsh_text(t, n, Text.pick.l(Nat.is_eq(n, 2n), w <> acc, acc))
+
+# In the words of a program that is not known, a delete, a shell or a language runs, with
+# what follows it. What comes after a program that works somewhere else happens there.
+type Meet is Data:
+  Meet.No{}
+  Meet.Runs{}
+  Meet.Away{}
+
+def meets.k(away: Bool, runs: Bool) -> Meet:
+  match away runs:
+    case True{} _:
+      Meet.Away{}
+    case False{} True{}:
+      Meet.Runs{}
+    case False{} False{}:
+      Meet.No{}
+
+def meets(w: String) -> Meet:
+  +n = ModelFiles.language(base(w))
+  meets.k(Text.elem(n, ModelFiles.away()), Text.elem(n, ["rm", "rimraf", "del-cli", "trash", "remove-item", "bash", "sh", "perl"]) || Text.elem(n, ModelFiles.languages()))
+
+# some word is no flag
+def operand(ws: List<&2, String>, acc: Bool) -> Bool:
   match ws:
     case Nil{}:
       acc
-    case +w <> t:
-      cmd.unlit(t, lit, MH.nm.one.k(MH.has_glob(w) && Bool.not(MH.elem(w, lit)), w, acc))
+    case w <> t:
+      operand(t, acc || Bool.not(String.starts_with(w, "-")))
 
-# ws has more than n words
-def cmd.many(ws: List<&2, String>, n: Nat) -> Bool:
-  match ws n:
-    case Nil{} _:
-      False{}
-    case Con{w, t} 0n:
-      True{}
-    case Con{w, t} 1n+k:
-      cmd.many(t, k)
-
-# more than 64 words with a wildcard are not checked one by one (each adds
-# actions, and a long list would overflow the stack later): the call then
-# gets a WriteTree of the home folder, which self-protection refuses
-def cmd.gw.k(many: Bool, +m: T.Meaning, +sh: T.Shell, +cwds: List<&2, String>, +home: String, ws: List<&2, String>) -> T.Meaning:
-  match many:
-    case True{}:
-      MH.glob.add(m, MH.acts.of(MH.path(MH.AKind.WriteTree{}, cwds, home, "~")), "; more than 64 words hold a wildcard, which bend-guard does not check one by one")
-    case False{}:
-      MH.glob.with(m, sh, MH.AKind.WriteTree{}, cwds, home, List.reverse(&2, String, ws))
-
-def cmd.gw.ws(+m: T.Meaning, +sh: T.Shell, +cwds: List<&2, String>, +home: String, +ws: List<&2, String>) -> T.Meaning:
-  cmd.gw.k(cmd.many(ws, 64n), m, sh, cwds, home, ws)
-
-def cmd.gw(unk: Bool, +m: T.Meaning, +sh: T.Shell, +cwds: List<&2, String>, +home: String, +lit: List<&2, String>, argv: List<&2, String>) -> T.Meaning:
-  match unk:
-    case True{}:
-      cmd.gw.ws(m, sh, cwds, home, cmd.unlit(argv, lit, []))
-    case False{}:
-      m
-
-def cmd.glob(+m: T.Meaning, +sh: T.Shell, +cwds: List<&2, String>, +home: String, +lit: List<&2, String>, argv: List<&2, String>) -> T.Meaning:
-  cmd.gw(MH.is_unknown(m) && Bool.not(String.contains(MH.why.of(m), "can match the name")), m, sh, cwds, home, lit, argv)
-
-# the meaning of one command line (argv[0] the name), run from any of cwds;
-# under bash after taking off its wrappers
-def Model.command.go(sh: T.Shell, +cwds: List<&2, String>, +home: String, lit: List<&2, String>, +argv: List<&2, String>) -> T.Meaning:
-  match sh:
-    case T.Bash{}:
-      wr.mean(wr.off(argv), argv, cwds, home, lit)
-    case T.Pwsh{}:
-      cmd.argv(T.Pwsh{}, cwds, home, [], argv)
-
-def Model.command(+sh: T.Shell, +cwds: List<&2, String>, +home: String, +lit: List<&2, String>, +argv: List<&2, String>) -> T.Meaning:
-  cmd.glob(Model.command.go(sh, cwds, home, lit, argv), sh, cwds, home, lit, argv)
-
-# ---------------------------------------------------------------------------
-# Redirects: > and >> write the file, < reads it. /dev/null, /dev/stdout and
-# /dev/stderr (bash), $null (PowerShell) and nul write nothing. Every other
-# /dev/... or /proc/... target is not known (Path.norm gives None).
-
-def redir.null(sh: T.Shell, +p: String) -> Bool:
-  match sh:
-    case T.Bash{}:
-      String.eq(p, "/dev/null") || String.eq(p, "/dev/stdout") || String.eq(p, "/dev/stderr") || String.eq(String.to_lower(p), "nul")
-    case T.Pwsh{}:
-      String.eq(p, "$null") || String.eq(String.to_lower(p), "nul")
-
-# a target with a wildcard also gets a Write on every protected name it can
-# match (MH.glob.with; round 2, P2)
-def redir.out(null: Bool, +sh: T.Shell, +cwds: List<&2, String>, +home: String, +p: String) -> T.Meaning:
-  match null:
-    case True{}:
-      MH.nothing()
-    case False{}:
-      MH.glob.with(MH.path(MH.AKind.Write{}, cwds, home, p), sh, MH.AKind.Write{}, cwds, home, [p])
-
-def redir(r: T.Redir, +sh: T.Shell, +cwds: List<&2, String>, +home: String) -> T.Meaning:
-  match r:
-    case T.ToFile{+p, ap}:
-      redir.out(redir.null(sh, p), sh, cwds, home, p)
-    case T.FromFile{p}:
-      MH.path(MH.AKind.Read{}, cwds, home, p)
-
-def redirs(rs: List<&2, T.Redir>, +sh: T.Shell, +cwds: List<&2, String>, +home: String) -> T.Meaning:
-  match rs:
+def remote(ws: List<&2, String>, acc: Bool) -> Bool:
+  match ws:
     case Nil{}:
-      MH.nothing()
-    case r <> t:
-      MH.join(redir(r, sh, cwds, home), redirs(t, sh, cwds, home))
+      acc
+    case w <> t:
+      remote(t, acc || String.contains(w, "://"))
 
-def redir.texts(rs: List<&2, T.Redir>) -> List<&2, String>:
-  match rs:
+# rm -r behind parallel gets its paths from that
+def tail.k(+n: String, +t: List<&2, String>, doc: String) -> List<&2, Runs>:
+  some(remote(t, False{}), Runs.Words{n <> Text.pick.l(String.eq(base(n), "rm") && Bool.not(operand(t, False{})), List.append(&2, String, t, Model.or_hole([])), t), doc})
+
+def tail(ws: List<&2, String>, m: Meet, doc: String) -> List<&2, Runs>:
+  match ws m:
+    case w <> t Meet.Runs{}:
+      tail.k(w, t, doc)
+    case w <> +t Meet.No{}:
+      tail(t, meets(first(t)), doc)
+    case _ _:
+      []
+
+def tails(p: ModelFiles.Prog, +args: List<&2, String>, doc: String) -> List<&2, Runs>:
+  match p:
+    case ModelFiles.Prog.Other{}:
+      tail(args, meets(first(args)), doc)
+    case ModelFiles.Prog.Npm{}:
+      tail(args, meets(first(args)), doc)
+    case _:
+      []
+
+# the words of Start-Process without its own flags
+def dashes_off(ws: List<&2, String>) -> List<&2, String>:
+  match ws:
     case Nil{}:
       []
-    case T.ToFile{p, ap} <> t:
-      p <> redir.texts(t)
-    case T.FromFile{p} <> t:
-      p <> redir.texts(t)
+    case +w <> t:
+      Model.vals.k(Bool.not(String.starts_with(w, "-")) || Text.has_any(w, SCon{' ', SCon{Lex.comma(), ""}}), w, dashes_off(t))
 
-# a simple command: the command's actions, then its redirects'. When it is
-# not understood, a protected path named in its words (after variables are
-# put in), its redirects or the folders it runs in is added to its known
-# part (MH.named.unknown; round 2, P2). root: the project folder, which
-# places a project file such as BEND_RULES.md along with cwds.
-def Model.simple(+sh: T.Shell, +cwds: List<&2, String>, +root: String, +home: String, +lit: List<&2, String>, s: T.Simple) -> T.Meaning:
-  match s:
-    case T.Simple{+argv, +rs}:
-      MH.named.unknown(MH.join(Model.command(sh, cwds, home, lit, argv), MH.why_prefix("redirect: ", redirs(rs, sh, cwds, home))), argv, redir.texts(rs), lit, cwds, root, home)
+# it joins the arguments to one text, which the program cuts at its spaces
+def started(ws: List<&2, String>) -> List<&2, String>:
+  match ws:
+    case Nil{}:
+      []
+    case n <> t:
+      n <> ModelFiles.some(String.split(Text.spaced(t), ' '))
 
-# ---------------------------------------------------------------------------
-# Following the current folder through the text
-
-def is_unknown(m: T.Meaning) -> Bool:
-  match m:
-    case T.Known{xs}:
-      False{}
-    case T.Unknown{w, xs}:
-      True{}
-
-def is_cd(sh: T.Shell, +name: String) -> Bool:
-  match sh:
-    case T.Bash{}:
-      String.eq(name, "cd")
-    case T.Pwsh{}:
-      MH.elem(String.to_lower(name), ["cd", "chdir", "sl", "set-location"])
-
-# an unknown command of this name may have changed the shell's folder: under
-# bash the builtins that can (and cd itself); under PowerShell any command,
-# since a script or function can call Set-Location and it stays
-def may_cd(sh: T.Shell, +name: String) -> Bool:
-  match sh:
-    case T.Bash{}:
-      MH.elem(name, ["cd", "pushd", "popd", "source", ".", "eval", "exec", "builtin", "command"])
-    case T.Pwsh{}:
-      True{}
-
-# the folders of the ChangeDir actions, as Path.show writes them
-def cd_dirs(xs: List<&2, T.Action>) -> List<&2, String>:
+def each_words(xs: List<&2, List<&2, String>>) -> List<&2, Runs>:
   match xs:
     case Nil{}:
       []
-    case T.ChangeDir{p} <> t:
-      Path.show(p) <> cd_dirs(t)
-    case a <> t:
-      cd_dirs(t)
+    case x <> t:
+      Runs.Words{x, ""} <> each_words(t)
 
-def canon.one(m: Maybe<&2, T.Path>, c: String) -> String:
-  match m:
-    case Some{p}:
-      Path.show(p)
-    case None{}:
-      c
+# what -I, -i or --replace of xargs names, "" when no such flag is there
+def xargs.key(o: Model.Opts) -> String:
+  match o:
+    case Model.Opts{fl, vs, ops}:
+      first(List.append(&2, String, Model.vals(vs, "I"), Text.pick.l(Text.has_char(fl, 'i'), ["{}"], [""])))
 
-# each folder in the form Path.show writes (so that duplicates are seen), or
-# as it is when it does not normalise
-def canon(cwds: List<&2, String>, +home: String) -> List<&2, String>:
+# args: the words of xargs. argv: the command at their end.
+def xargs(argv: List<&2, String>, +args: List<&2, String>, f: Model.Feed) -> List<&2, Runs>:
+  match argv f:
+    case Nil{} _:
+      []
+    case +n <> +t Model.Feed{text, items, whole, made}:
+      each_words(ModelFiles.run_on(n <> t, items, whole, xargs.key(Model.parse("IanPLdsE", [T.Arg{"--replace", "i"}, T.Arg{"--replace=", "I"}], List.take(&2, String, args, Nat.sub(List.length(&2, String, args), List.length(&2, String, n <> t)))))))
+
+def or_input(+text: String, input: String) -> String:
+  Text.pick.s(String.eq(text, "-"), input, text)
+
+def runs.k(h: How, +ps: Bool, +name: String, +args: List<&2, String>, f: Model.Feed, unknown: Bool) -> List<&2, Runs>:
+  match h unknown:
+    case How.Shell{} _:
+      text(False{}, after_c(args, False{}, False{}, text_of(f)))
+    case How.Pwsh{} _:
+      text(True{}, or_input(Text.spaced(pwsh_text(args, 0n, [])), text_of(f)))
+    case How.Cmd{} _:
+      text(True{}, Text.spaced(after_key(args, False{}, ["/c", "//c", "/k", "//k"])))
+    case How.All{} _:
+      text(ps, Text.spaced(args))
+    case How.First{} _:
+      text(ps, first(args))
+    case How.Xargs{} _:
+      xargs(unwrap.go(args, At.Opts{"IanPLdsE", 0n}), args, f)
+    case How.Find{} _:
+      each_words(ModelFiles.find.commands(args))
+    case How.Fd{} _:
+      each_words(ModelFiles.fd.commands(args, after_key(args, False{}, ["-x", "--exec", "--exec-batch"])))
+    case How.Git{} _:
+      text(ps, ModelGit.texts(args))
+    case How.Start{} _:
+      [Runs.Words{started(ModelPwsh.elements(dashes_off(args))), ""}]
+    case How.No{} True{}:
+      tails(ModelFiles.prog(name), args, text_of(f))
+    case How.No{} False{}:
+      []
+
+def runs(argv: List<&2, String>, ps: Bool, f: Model.Feed, unknown: Bool) -> List<&2, Runs>:
+  match argv:
+    case Nil{}:
+      []
+    case +name <> args:
+      runs.k(Model.find(How, hows(), name, How.No{}), ps, name, args, f, unknown)
+
+def runs_all(ts: List<&2, Words.Turn>, +ps: Bool, +f: Model.Feed, +unknown: Bool) -> List<&2, Runs>:
+  match ts:
+    case Nil{}:
+      []
+    case Words.Turn{ws, rs} <> r:
+      List.append(&2, Runs, runs(named(unwrap(ps, ws)), ps, f, unknown), runs_all(r, ps, f, unknown))
+
+def cmds(rs: List<&2, Runs>, +deep: Bool, +ps: Bool, +env: List<&2, T.Arg>, +home: String) -> List<&2, Lex.Cmd>:
+  match rs:
+    case Nil{}:
+      []
+    case Runs.Text{p, text} <> t:
+      List.append(&2, Lex.Cmd, Words.read(deep, p, env, home, text), cmds(t, deep, ps, env, home))
+    case Runs.Words{argv, doc} <> t:
+      Lex.Cmd{argv, [], Lex.Sep.Other{}, ps, False{}, doc, env} <> cmds(t, deep, ps, env, home)
+
+# ---------------------------------------------------------------------------
+# The folders. "" stands for one that is not known: a relative path has no place
+# from there. After cd x && y, y runs in x alone. After cd x; y it can be that there is
+# no x, and the shell is where it was; but not after cd x || exit, nor after set -e.
+# A | belongs to the chain that it stands in.
+
+def known(cwds: List<&2, String>) -> List<&2, String>:
   match cwds:
     case Nil{}:
-      []
-    case +c <> t:
-      canon.one(Path.norm(c, home, "."), c) <> canon(t, home)
+      [""]
+    case c <> t:
+      c <> t
 
-def dedupe.add(seen: Bool, x: String, acc: List<&2, String>) -> List<&2, String>:
+def add(seen: Bool, x: String, xs: List<&2, String>) -> List<&2, String>:
   match seen:
     case True{}:
-      acc
+      xs
     case False{}:
-      x <> acc
+      x <> xs
 
-def dedupe(xs: List<&2, String>, +acc: List<&2, String>) -> List<&2, String>:
-  match xs:
+# xs and then those of ys that are not there yet
+def union(ys: List<&2, String>, +xs: List<&2, String>) -> List<&2, String>:
+  match ys:
     case Nil{}:
-      List.reverse(&2, String, acc)
-    case +x <> t:
-      dedupe(t, dedupe.add(MH.elem(x, acc), x, acc))
+      xs
+    case +y <> t:
+      union(t, List.append(&2, String, xs, add(Text.elem(y, xs), y, [])))
 
-def cap.k(over: Bool, xs: List<&2, String>) -> List<&2, String>:
-  match over:
+# c, or "" when it is too long to be followed for the length of a text
+def here(+c: String) -> String:
+  Text.pick.s(Nat.is_lt(String.length(c), 500n), c, "")
+
+def few(many: Bool, xs: List<&2, String>) -> List<&2, String>:
+  match many:
     case True{}:
-      []
+      [first(xs), ""]
     case False{}:
       xs
 
-# more than 8 possible folders: not known any more
-def cap(+xs: List<&2, String>) -> List<&2, String>:
-  cap.k(Nat.is_lt(8n, List.length(&2, String, xs)), xs)
+# of more than 8 only the likeliest one is known
+def both(+xs: List<&2, String>, ys: List<&2, String>) -> List<&2, String>:
+  +zs = union(ys, xs)
+  few(Nat.is_lt(8n, List.length(&2, String, zs)), zs)
 
-# Folders through the text (bash): cwds are the possible folders now, fail
-# the folders the shell may be in instead if a cd earlier in the current &&
-# chain failed (None: one of them is not known). A command right after &&
-# runs only if every command before it in the chain succeeded, so it uses
-# cwds alone; after ; || | or a newline, fail joins cwds again. PowerShell
-# 5.1 has no &&, so there every command joins them first.
+def went(xs: List<&2, T.Action>, acc: List<&2, T.Path>) -> List<&2, T.Path>:
+  match xs:
+    case Nil{}:
+      List.reverse(&2, T.Path, acc)
+    case T.ChangeDir{p} <> t:
+      went(t, p <> acc)
+    case a <> t:
+      went(t, acc)
 
-# cwds joined with fail; [] (not known) wins
-def merge.k(f: List<&2, String>, +cwds: List<&2, String>) -> List<&2, String>:
-  match f cwds:
-    case Nil{} _:
-      cwds
-    case _ Nil{}:
-      []
+# one of the folders xs is p or in it
+def any_in(xs: List<&2, T.Path>, +p: T.Path, acc: Bool) -> Bool:
+  match xs:
+    case Nil{}:
+      acc
+    case x <> t:
+      any_in(t, p, acc || Path.under(x, p))
+
+# Those of cs that the shell can still be in after a cd from each of them to the path in
+# ps (fewer after home_again). It cannot fail when it goes up, or to a folder above the one
+# where the shell began (sure).
+def stays(cs: List<&2, String>, ps: List<&2, T.Path>, +sure: List<&2, T.Path>, +home: String) -> List<&2, String>:
+  match cs ps:
+    case Con{+c, ct} Con{p, pt}:
+      add(any_in(Model.or_nowhere(Path.norm(c, home, ".")) <> sure, p, False{}), c, stays(ct, pt, sure, home))
     case _ _:
-      cap(dedupe(List.append(&2, String, cwds, f), []))
-
-def merge(+cwds: List<&2, String>, fail: Maybe<&2, List<&2, String>>) -> List<&2, String>:
-  match fail:
-    case None{}:
-      []
-    case Some{f}:
-      merge.k(f, cwds)
-
-# after a known cd: its own folders (the old ones go to fail)
-def after_cd(m: T.Meaning) -> List<&2, String>:
-  match m:
-    case T.Known{xs}:
-      cap(dedupe(cd_dirs(xs), []))
-    case T.Unknown{w, xs}:
       []
 
-# a cd may fail: the folders before it join fail; a cd from a folder that is
-# not known makes fail not known
-def fail.add(fail: Maybe<&2, List<&2, String>>, cwds: List<&2, String>, +home: String) -> Maybe<&2, List<&2, String>>:
-  match fail cwds:
-    case None{} _:
-      None{}
-    case _ Nil{}:
-      None{}
-    case Some{f} c <> t:
-      Some{List.append(&2, String, f, canon(c <> t, home))}
+# one of the folders cs is p
+def is_in(cs: List<&2, T.Path>, +p: T.Path, acc: Bool) -> Bool:
+  match cs:
+    case Nil{}:
+      acc
+    case c <> t:
+      is_in(t, p, acc || Path.eq(c, p))
 
-def after_other(may: Bool, unk: Bool, cwds: List<&2, String>) -> List<&2, String>:
-  match may unk:
-    case True{} True{}:
-      []
-    case _ _:
-      cwds
-
-def next.k(iscd: Bool, +m: T.Meaning, +sh: T.Shell, +name: String, +cwds: List<&2, String>, +home: String) -> List<&2, String>:
-  match iscd:
-    case True{}:
-      after_cd(m)
-    case False{}:
-      after_other(may_cd(sh, name), is_unknown(m), cwds)
-
-def next.f(iscd: Bool, fail: Maybe<&2, List<&2, String>>, +cwds: List<&2, String>, +home: String) -> Maybe<&2, List<&2, String>>:
-  match iscd:
-    case True{}:
-      fail.add(fail, cwds, home)
-    case False{}:
-      fail
-
-def simple.nm(sh: T.Shell, argv: List<&2, String>) -> String:
-  match sh:
-    case T.Bash{}:
-      wr.name(wr.off(argv))
-    case T.Pwsh{}:
-      wr.first(argv)
-
-# the command's name (under bash, after its wrappers: time cd x is a cd)
-def simple_name(sh: T.Shell, s: T.Simple) -> String:
-  match s:
-    case T.Simple{argv, rs}:
-      simple.nm(sh, argv)
-
-# the meaning so far, the possible folders now, and the folders if a cd in
-# the current && chain failed
-type Run is Data:
-  Run.Mk{m: T.Meaning, cwds: List<&2, String>, fail: Maybe<&2, List<&2, String>>}
-
-def is_bash(sh: T.Shell) -> Bool:
-  match sh:
-    case T.Bash{}:
-      True{}
-    case T.Pwsh{}:
-      False{}
-
-def pick.l(b: Bool, x: List<&2, String>, y: List<&2, String>) -> List<&2, String>:
+def among.k(b: Bool, p: T.Path, ps: List<&2, T.Path>) -> List<&2, T.Path>:
   match b:
     case True{}:
-      x
+      p <> ps
     case False{}:
-      y
+      ps
 
-def pick.f(b: Bool, x: Maybe<&2, List<&2, String>>, y: Maybe<&2, List<&2, String>>) -> Maybe<&2, List<&2, String>>:
-  match b:
-    case True{}:
-      x
-    case False{}:
-      y
-
-# m: the meaning of the simple command named name, run from cwds
-def step.m(+m: T.Meaning, +name: String, +sh: T.Shell, +cwds: List<&2, String>, fail: Maybe<&2, List<&2, String>>, +home: String, acc: T.Meaning) -> Run:
-  +iscd = is_cd(sh, name)
-  Run.Mk{MH.join(acc, m), next.k(iscd, m, sh, name, cwds, home), next.f(iscd, fail, cwds, home)}
-
-# a command right after && (bash) keeps the folders; any other joins fail
-def step.go(+aa: Bool, +s: T.Simple, +sh: T.Shell, +root: String, +home: String, +lit: List<&2, String>, acc: T.Meaning, +cwds: List<&2, String>, +fail: Maybe<&2, List<&2, String>>) -> Run:
-  +c0 = pick.l(aa, cwds, merge(cwds, fail))
-  step.m(Model.simple(sh, c0, root, home, lit, s), simple_name(sh, s), sh, c0, pick.f(aa, fail, Some{[]}), home, acc)
-
-def step(p: Cmd.Part, +sh: T.Shell, +root: String, +home: String, +lit: List<&2, String>, r: Run) -> Run:
-  match p r:
-    case Cmd.Part.Mk{s, aa} Run.Mk{acc, cwds, fail}:
-      step.go(aa && is_bash(sh), s, sh, root, home, lit, acc, cwds, fail)
-
-def run.go(ps: List<&2, Cmd.Part>, +sh: T.Shell, +root: String, +home: String, +lit: List<&2, String>, r: Run) -> Run:
+# those of ps that are one of the folders cs
+def among(ps: List<&2, T.Path>, +cs: List<&2, T.Path>) -> List<&2, T.Path>:
   match ps:
     case Nil{}:
-      r
+      []
+    case +p <> t:
+      among.k(is_in(cs, p, False{}), p, among(t, cs))
+
+def home_again.k(back: Bool, ps: List<&2, T.Path>, start: List<&2, T.Path>) -> List<&2, T.Path>:
+  match back:
+    case False{}:
+      ps
+    case True{}:
+      among(ps, start)
+
+# A cd that leads back to where the shell began does so also when a cd before it failed,
+# because that one is what it undoes.
+def home_again(ps: List<&2, T.Path>, +start: List<&2, T.Path>) -> List<&2, T.Path>:
+  match ps:
+    case Nil{}:
+      []
+    case +p <> t:
+      home_again.k(is_in(start, p, False{}), p <> t, start)
+
+# those that are known
+def certain(ps: List<&2, T.Path>) -> List<&2, T.Path>:
+  match ps:
+    case Nil{}:
+      []
+    case +p <> t:
+      among.k(Bool.not(Path.is_nowhere(p)), p, certain(t))
+
+# What the shell knows of folders. at: where it can be if every command of the && chain
+# succeeds; other: if a cd in it fails. far, and hold for the chain: where it is if a cd to
+# a full path failed. That is rare, so only a recursive delete counts there: nothing puts
+# back what it takes. old: for cd -; stack: for popd. strict: set -e, a failure ends all.
+type Dirs is Data:
+  Dirs{at: List<&2, String>, other: List<&2, String>, far: List<&2, String>, hold: List<&2, String>, old: List<&2, String>, stack: List<&2, List<&2, String>>, strict: Bool}
+
+# the chain is over
+def merged(d: Dirs) -> Dirs:
+  match d:
+    case Dirs{+at, other, +far, hold, old, stack, strict}:
+      Dirs{both(at, other), [], both(far, hold), [], old, stack, strict}
+
+# after ||: something failed, so it was perhaps the cd
+def failed(d: Dirs) -> Dirs:
+  match d:
+    case Dirs{+at, other, far, hold, old, stack, strict}:
+      Dirs{both(at, both(other, hold)), [], far, [], old, stack, strict}
+
+# the chain succeeded
+def sure(d: Dirs) -> Dirs:
+  match d:
+    case Dirs{at, other, far, hold, old, stack, strict}:
+      Dirs{at, [], far, [], old, stack, strict}
+
+# the shell goes to the folders to (none: it is not known where), or it is still in those
+# of stay; full: to a full path
+def goes(to: List<&2, String>, full: Bool, stay: List<&2, String>, d: Dirs) -> Dirs:
+  match to full stay d:
+    case Nil{} _ _ Dirs{+at, other, far, hold, old, stack, strict}:
+      Dirs{[""], both(at, other), far, hold, at, stack, strict}
+    case Con{x, t} True{} Nil{} Dirs{at, other, far, hold, old, stack, strict}:
+      Dirs{both(x <> t, []), other, [], hold, at, stack, strict}
+    case Con{x, t} True{} Con{y, u} Dirs{at, other, far, hold, old, stack, strict}:
+      Dirs{both(x <> t, []), other, far, both(y <> u, hold), at, stack, strict}
+    case Con{x, t} False{} ys Dirs{at, other, far, hold, old, stack, strict}:
+      Dirs{both(x <> t, []), both(ys, other), far, hold, at, stack, strict}
+
+# the folders that are left when a cd fails
+def left(d: Dirs, ps: List<&2, T.Path>, +start: List<&2, T.Path>, +home: String) -> List<&2, String>:
+  match d:
+    case Dirs{at, other, far, hold, old, stack, True{}}:
+      []
+    case Dirs{at, other, far, hold, old, stack, False{}}:
+      stays(at, ps, start, home)
+
+def pushed(d: Dirs) -> Dirs:
+  match d:
+    case Dirs{+at, other, far, hold, old, stack, strict}:
+      Dirs{at, other, far, hold, old, at <> stack, strict}
+
+# popd without a pushd fails
+def pop(d: Dirs) -> Dirs:
+  match d:
+    case Dirs{at, other, far, hold, old, Nil{}, strict}:
+      Dirs{at, other, far, hold, old, [], strict}
+    case Dirs{at, other, far, hold, old, Con{x, t}, strict}:
+      goes(x, False{}, [], Dirs{at, other, far, hold, old, t, strict})
+
+def back(d: Dirs) -> Dirs:
+  match d:
+    case Dirs{at, other, far, hold, +old, stack, strict}:
+      goes(old, False{}, [], Dirs{at, other, far, hold, old, stack, strict})
+
+def stricter(d: Dirs, sets: Bool) -> Dirs:
+  match d:
+    case Dirs{at, other, far, hold, old, stack, strict}:
+      Dirs{at, other, far, hold, old, stack, strict || sets}
+
+def shown(ps: List<&2, T.Path>) -> List<&2, String>:
+  match ps:
+    case Nil{}:
+      []
     case p <> t:
-      run.go(t, sh, root, home, lit, step(p, sh, root, home, lit, r))
+      here(Path.show(p)) <> shown(t)
 
-# text that cannot be lexed or split is not modelled either: it is the
-# approve step when the text names the approve tool (ModelGit.approve.other),
-# and a protected path named anywhere in it (or in the folders it runs in)
-# is added to its known part (MH.named.with; round 2, P2)
-def run.whole(+text: String, +cwds: List<&2, String>, +root: String, +home: String, why: String) -> T.Meaning:
-  MH.named.with(ModelGit.approve.other(home, [text], MH.unknown(why)), text <> cwds, cwds, root, home)
-
-def run.split(r: Maybe<&2, List<&2, Cmd.Part>>, +sh: T.Shell, +cwds: List<&2, String>, +root: String, +home: String, lit: List<&2, String>, +text: String) -> Run:
-  match r:
-    case None{}:
-      Run.Mk{run.whole(text, cwds, root, home, "the command line has a part that is not modelled (an empty command, a shell keyword, a variable assignment or a redirect without a file)"), [], Some{[]}}
-    case Some{ps}:
-      run.go(ps, sh, root, home, lit, Run.Mk{MH.nothing(), cwds, Some{[]}})
-
-def run.lex(r: Maybe<&2, Lex.LexOut>, +sh: T.Shell, +cwds: List<&2, String>, +root: String, +home: String, +text: String) -> Run:
-  match r:
-    case None{}:
-      Run.Mk{run.whole(text, cwds, root, home, "the command text uses shell syntax that bend-guard does not read (such as variables, $(...), a comma list, a comment, a quote that is not closed, or a non-ASCII character)"), [], Some{[]}}
-    case Some{Lex.LexOut.Mk{ts, lit}}:
-      run.split(Cmd.parts(ts), sh, cwds, root, home, lit, text)
-
-def lex.pw(m: Maybe<&2, List<&2, T.Tok>>) -> Maybe<&2, Lex.LexOut>:
-  match m:
-    case Some{ts}:
-      Some{Lex.LexOut.Mk{ts, []}}
-    case None{}:
-      None{}
-
-def lex(sh: T.Shell, home: String, text: String) -> Maybe<&2, Lex.LexOut>:
-  match sh:
-    case T.Bash{}:
-      Lex.bash(home, text)
-    case T.Pwsh{}:
-      lex.pw(Lex.pwsh(home, text))
-
-def run(+sh: T.Shell, +cwds: List<&2, String>, +root: String, +home: String, +text: String) -> Run:
-  run.lex(lex(sh, home, text), sh, cwds, root, home, text)
-
-def run.m(r: Run) -> T.Meaning:
-  match r:
-    case Run.Mk{m, c, f}:
-      m
-
-# at the end, any cd in the last && chain may have failed
-def run.cwds(r: Run) -> List<&2, String>:
-  match r:
-    case Run.Mk{m, c, f}:
-      merge(c, f)
+# after a command that goes to ps; sets: it is set -e, or a failure of this one ends all
+def after(g: Go, +d: Dirs, +ps: List<&2, T.Path>, sets: Bool, +start: List<&2, T.Path>, +home: String) -> Dirs:
+  match g:
+    case Go.No{}:
+      stricter(d, sets)
+    case Go.To{full}:
+      goes(shown(ps), full, left(stricter(d, sets), ps, start, home), d)
+    case Go.Push{full}:
+      goes(shown(ps), full, left(stricter(d, sets), ps, start, home), pushed(d))
+    case Go.Pop{}:
+      pop(d)
+    case Go.Back{}:
+      back(d)
 
 # ---------------------------------------------------------------------------
-# The plan's interface
+# What is open. The folders from before a subshell come back at its ); feed: what comes
+# through the | then, for the commands that a command runs. d of a block: where the shell is
+# when && { or || { or then does not run; at the } or fi both ways meet, or only this one when
+# the block ends the shell. Body: of a function, which is read where it stands; the folders
+# come back at its }. Each: a { of PowerShell or a while read, with what comes through the |
+# into it, and item, what Lex.item stands for there. keeps: that is what comes out of it.
 
-# lex (by shell, with home), split, model each simple command in order
-# following cd, join all actions; an unknown part makes the whole Unknown and
-# keeps the actions of the parts that were understood. root: the project
-# folder (round 2, P2: it places a protected project file that a part that
-# is not understood names)
-def heredoc.if(hit: Bool, +m: T.Meaning, +text: String, +cwds: List<&2, String>, +root: String, +home: String) -> T.Meaning:
-  match hit:
+type Frame is Data:
+  Frame.Paren{d: Dirs}
+  Frame.Inner{d: Dirs, feed: Model.Feed}
+  Frame.Block{d: Dirs}
+  Frame.Body{d: Dirs}
+  Frame.Each{feed: Model.Feed, item: String, keeps: Bool}
+
+def frame(f: Model.Feed, keeps: Bool) -> Frame:
+  match f:
+    case Model.Feed{text, Nil{}, whole, made}:
+      Frame.Each{Model.Feed{text, [], whole, made}, SCon{Path.hole(), ""}, keeps}
+    case Model.Feed{text, Con{+x, Nil{}}, whole, made}:
+      Frame.Each{Model.Feed{text, [x], whole, made}, x, keeps}
+    case Model.Feed{text, +xs, whole, made}:
+      Frame.Each{Model.Feed{text, xs, whole, made}, Lex.group(xs), keeps}
+
+# the innermost Each
+def inside(fs: List<&2, Frame>) -> Frame:
+  match fs:
+    case Nil{}:
+      frame(Model.no_feed(), False{})
+    case Con{Frame.Each{f, item, keeps}, t}:
+      Frame.Each{f, item, False{}}
+    case x <> t:
+      inside(t)
+
+def fed(x: Frame) -> Model.Feed:
+  match x:
+    case Frame.Each{f, item, keeps}:
+      f
+    case _:
+      Model.no_feed()
+
+def item_of(x: Frame) -> String:
+  match x:
+    case Frame.Each{f, item, keeps}:
+      item
+    case _:
+      SCon{Path.hole(), ""}
+
+# rest: the commands to come. left: how much text may still be read again, for the texts that
+# commands run and for loops. m: what those so far do (Model.onto). frames: what is open,
+# the last first. feed: what the last command prints.
+type Run is Data:
+  Run{rest: List<&2, Lex.Cmd>, left: Nat, m: T.Meaning, d: Dirs, frames: List<&2, Frame>, feed: Model.Feed}
+
+def second(argv: List<&2, String>) -> String:
+  match argv:
+    case Nil{}:
+      ""
+    case n <> t:
+      first(t)
+
+def is_go(g: Go) -> Bool:
+  match g:
+    case Go.No{}:
+      False{}
+    case _:
+      True{}
+
+# set -e, alone or among other letters, $ErrorActionPreference = 'Stop', or a cd with
+# -ErrorAction Stop
+def is_strict.k(ps: Bool, asks: Bool, +argv: List<&2, String>) -> Bool:
+  match ps asks:
+    case False{} _:
+      String.eq(first(argv), "set") && String.starts_with(second(argv), "-") && Text.has_char(second(argv), 'e')
+    case True{} False{}:
+      False{}
+    case True{} True{}:
+      +s = Text.low(Text.spaced(argv))
+      String.eq(s, "$erroractionpreference = write-output stop") || String.contains(s, "-erroraction stop") || String.contains(s, "-ea stop")
+
+def is_strict(ps: Bool, +argv: List<&2, String>, moves: Bool) -> Bool:
+  is_strict.k(ps, moves || String.eq(Text.low(first(argv)), "$erroractionpreference"), argv)
+
+# where a command stands
+type In is Data:
+  In{d: Dirs, frames: List<&2, Frame>, feed: Model.Feed}
+
+# body: a { follows, as in name() {
+def in.close(fs: List<&2, Frame>, body: Bool, d: Dirs, f: Model.Feed) -> In:
+  match fs body:
+    case Con{Frame.Paren{was}, t} False{}:
+      In{was, t, f}
+    case Con{Frame.Paren{+was}, t} True{}:
+      In{was, Frame.Body{was} <> t, Model.no_feed()}
+    case gs _:
+      In{merged(d), gs, f}
+
+# where the shell is if no cd failed
+def likeliest(d: Dirs) -> Dirs:
+  match d:
+    case Dirs{at, other, far, hold, old, stack, strict}:
+      Dirs{[first(at)], [], [], [], old, stack, strict}
+
+# a { of PowerShell. f: what comes through the | before it
+def in.begin(b: Lex.Block, +d: Dirs, +fs: List<&2, Frame>, +f: Model.Feed) -> In:
+  match b:
+    case Lex.Block.Each{}:
+      In{d, frame(f, False{}) <> fs, f}
+    case Lex.Block.Keeps{}:
+      In{d, frame(f, True{}) <> fs, f}
+    case Lex.Block.Plain{}:
+      +x = inside(fs)
+      In{d, x <> fs, fed(x)}
+    case Lex.Block.Sure{}:
+      +x = inside(fs)
+      In{likeliest(d), x <> Frame.Block{d} <> fs, fed(x)}
+
+def pick.feed(b: Bool, x: Model.Feed, y: Model.Feed) -> Model.Feed:
+  match b:
     case True{}:
-      MH.named.with(m, [text], cwds, root, home)
+      x
     case False{}:
+      y
+
+# after the commands that a command runs. What they left open goes too.
+def in.leave(fs: List<&2, Frame>, d: Dirs, f: Model.Feed) -> In:
+  match fs:
+    case Nil{}:
+      In{d, [], f}
+    case Frame.Inner{was, feed} <> t:
+      In{was, t, feed}
+    case x <> t:
+      in.leave(t, d, f)
+
+# after ||. ends: the command ends the shell, the function or the turn of a loop, so what
+# follows runs only if it did not. block: it is {
+def in.or(ends: Bool, block: Bool, +d: Dirs, fs: List<&2, Frame>) -> In:
+  match ends block:
+    case True{} _:
+      In{sure(d), fs, Model.no_feed()}
+    case False{} True{}:
+      In{failed(d), Frame.Block{sure(d)} <> fs, Model.no_feed()}
+    case False{} False{}:
+      In{failed(d), fs, Model.no_feed()}
+
+def in.and(block: Bool, +d: Dirs, fs: List<&2, Frame>, f: Model.Feed) -> In:
+  match block:
+    case True{}:
+      In{sure(d), Frame.Block{merged(d)} <> fs, f}
+    case False{}:
+      In{d, fs, f}
+
+def join_dirs(a: Dirs, b: Dirs) -> Dirs:
+  match a b:
+    case Dirs{at, other, far, hold, old, stack, strict} Dirs{+bt, bo, bf, bh, _, _, _}:
+      Dirs{both(at, both(bt, bo)), [], both(far, both(bf, bh)), [], old, stack, strict}
+
+# f: what the block prints
+def in.end(fs: List<&2, Frame>, d: Dirs, f: Model.Feed) -> In:
+  match fs:
+    case Con{Frame.Each{g, item, keeps}, Con{Frame.Block{was}, t}}:
+      In{join_dirs(was, d), t, pick.feed(keeps, g, f)}
+    case Con{Frame.Each{g, item, keeps}, t}:
+      In{d, t, pick.feed(keeps, g, f)}
+    case gs:
+      In{d, gs, f}
+
+# At else the shell is where it was when the condition failed. At elif it is there, or where
+# the block before it ended, and the then after it opens a block again.
+def in.else(fs: List<&2, Frame>, elif: Bool, +d: Dirs) -> In:
+  match fs elif:
+    case Con{Frame.Block{+was}, t} True{}:
+      In{join_dirs(was, d), t, Model.no_feed()}
+    case Con{Frame.Block{+was}, t} False{}:
+      In{was, Frame.Block{join_dirs(was, d)} <> t, Model.no_feed()}
+    case gs _:
+      In{merged(d), gs, Model.no_feed()}
+
+def in.other(w: String, +d: Dirs, fs: List<&2, Frame>, f: Model.Feed) -> In:
+  match w:
+    case "then":
+      in.and(True{}, d, fs, Model.no_feed())
+    case "else":
+      in.else(fs, False{}, d)
+    case "elif":
+      in.else(fs, True{}, d)
+    case _:
+      In{merged(d), fs, f}
+
+
+# w: the first word of the command as it is written, "" in PowerShell. end: it is the end of a
+# block, which hands on what the block prints, or there is no command
+def in(x: Lex.Sep, +w: String, end: Bool, +d: Dirs, +fs: List<&2, Frame>, +f: Model.Feed) -> In:
+  match x:
+    case Lex.Sep.And{}:
+      in.and(String.eq(w, "{"), d, fs, Model.no_feed())
+    case Lex.Sep.Pipe{}:
+      in.and(String.eq(w, "{"), d, fs, f)
+    case Lex.Sep.Or{}:
+      in.or(Text.elem(w, ["exit", "return", "continue", "break"]), String.eq(w, "{"), d, fs)
+    case Lex.Sep.Open{}:
+      In{sure(d), Frame.Paren{d} <> fs, Model.no_feed()}
+    case Lex.Sep.Close{}:
+      in.close(fs, String.eq(w, "{"), d, f)
+    case Lex.Sep.Begin{b}:
+      in.begin(b, merged(d), fs, f)
+    case Lex.Sep.End{}:
+      in.end(fs, merged(d), f)
+    case Lex.Sep.Enter{}:
+      In{sure(d), Frame.Inner{d, f} <> fs, Model.no_feed()}
+    case Lex.Sep.Leave{}:
+      in.leave(fs, d, f)
+    case Lex.Sep.Other{}:
+      in.other(w, d, fs, pick.feed(end, f, fed(inside(fs))))
+
+# ends: the command ends the shell. shut: it is } or fi
+def out(fs: List<&2, Frame>, ends: Bool, shut: Bool, +d: Dirs, f: Model.Feed) -> In:
+  match fs ends shut:
+    case Con{Frame.Block{was}, t} True{} _:
+      In{Dirs{[], [], [], [], [], [], False{}}, Frame.Block{was} <> t, f}
+    case Con{Frame.Block{was}, t} False{} True{}:
+      In{join_dirs(was, d), t, f}
+    case Con{Frame.Body{was}, t} _ True{}:
+      In{was, t, f}
+    case gs _ _:
+      In{d, gs, f}
+
+# begins: it is a while read, which gets f. ends: it is done
+def loops(i: In, begins: Bool, ends: Bool, f: Model.Feed) -> In:
+  match i begins ends:
+    case In{d, fs, g} True{} _:
+      In{d, frame(f, False{}) <> fs, g}
+    case In{d, Con{Frame.Each{h, item, keeps}, t}, g} False{} True{}:
+      In{d, t, g}
+    case j _ _:
+      j
+
+# after || and && it is not sure that a command runs, but the first one of a block does
+def is_sure(x: Lex.Sep, block: Bool) -> Bool:
+  match x:
+    case Lex.Sep.And{}:
+      block
+    case Lex.Sep.Pipe{}:
+      block
+    case Lex.Sep.Or{}:
+      block
+    case _:
+      True{}
+
+def at_of(d: Dirs) -> List<&2, String>:
+  match d:
+    case Dirs{at, other, far, hold, old, stack, strict}:
+      at
+
+def has_tree(xs: List<&2, T.Action>, acc: Bool) -> Bool:
+  match xs:
+    case Nil{}:
+      acc
+    case T.DeleteTree{p} <> t:
+      has_tree(t, True{})
+    case a <> t:
+      has_tree(t, acc)
+
+def meaning_of(o: Did) -> T.Meaning:
+  match o:
+    case Did{m, out}:
       m
 
-# A heredoc's body is standard input, which no part's words show, but a
-# program that is not understood (python - <<'EOF') may run it as code: when
-# the text has a heredoc and a part is not understood, the whole text is
-# read for protected paths too.
-def Model.shell(sh: T.Shell, +cwds: List<&2, String>, +root: String, +home: String, +text: String) -> T.Meaning:
-  +m = run.m(run(sh, cwds, root, home, text))
-  heredoc.if(String.contains(text, "<<") && is_unknown(m), m, text, cwds, root, home)
+# m: what the command does in the folders at. A recursive delete can be in far too.
+def wider(tree: Bool, d: Dirs, m: T.Meaning, ts: List<&2, Words.Turn>, f: Model.Feed, ps: Bool, home: String) -> T.Meaning:
+  match tree d:
+    case True{} Dirs{+at, other, Con{x, t}, hold, old, stack, strict}:
+      meaning_of(does_all(ts, Did{Model.nothing(), Model.no_feed()}, f, ps, both(at, x <> t), home))
+    case _ _:
+      m
 
-# the possible current folders after the text (at most 8; [] = not known)
-def Model.next_cwds(sh: T.Shell, cwds: List<&2, String>, home: String, text: String) -> List<&2, String>:
-  run.cwds(run(sh, cwds, "", home, text))
+# the input of a command: its own heredoc, or what comes through the |
+def input(own: Bool, doc: String, f: Model.Feed) -> Model.Feed:
+  match own:
+    case True{}:
+      Model.Feed{doc, [], False{}, False{}}
+    case False{}:
+      f
+
+def bare(sep: Lex.Sep) -> Lex.Cmd:
+  Lex.Cmd{[], [], sep, False{}, False{}, "", []}
+
+# the commands cs before t. here: the shell runs them itself (eval), and not another one
+def before(cs: List<&2, Lex.Cmd>, here: Bool, t: List<&2, Lex.Cmd>) -> List<&2, Lex.Cmd>:
+  match cs here:
+    case Nil{} _:
+      t
+    case Con{c, r} True{}:
+      List.reverse.go(&2, Lex.Cmd, List.reverse(&2, Lex.Cmd, c <> r), t)
+    case Con{c, r} False{}:
+      bare(Lex.Sep.Enter{}) <> List.reverse.go(&2, Lex.Cmd, List.reverse(&2, Lex.Cmd, c <> r), bare(Lex.Sep.Leave{}) <> t)
+
+# the condition is turned round: if ! cd x; then
+def negated(+ws: List<&2, String>) -> Bool:
+  String.eq(first(ws), "!") || String.eq(second(ws), "!")
+
+def turned(no: Bool, d: Dirs) -> Dirs:
+  match no:
+    case True{}:
+      merged(d)
+    case False{}:
+      d
+
+def next(i: In, rest: List<&2, Lex.Cmd>, left: Nat, m: T.Meaning) -> Run:
+  match i:
+    case In{d, fs, f}:
+      Run{rest, left, m, d, fs, f}
+
+# how much text in rs is read again
+def cost(rs: List<&2, Runs>, acc: Nat) -> Nat:
+  match rs:
+    case Nil{}:
+      acc
+    case Runs.Text{ps, text} <> t:
+      cost(t, Nat.add(Nat.add(String.length(text), 300n), acc))
+    case Runs.Words{argv, doc} <> t:
+      cost(t, acc)
+
+# the commands inner, and those of rs, before rest
+def step.runs(i: In, +rs: List<&2, Runs>, here: Bool, +ps: Bool, +env: List<&2, T.Arg>, inner: List<&2, Lex.Cmd>, rest: List<&2, Lex.Cmd>, +left: Nat, m: T.Meaning, +home: String) -> Run:
+  +price = cost(rs, 0n)
+  next(i, before(List.append(&2, Lex.Cmd, inner, cmds(rs, Nat.is_lt(left, price), ps, env, home)), here, rest), Nat.sub(left, price), m)
+
+def step.fin(o: Did, +ws: List<&2, String>, +argv: List<&2, String>, +ts: List<&2, Words.Turn>, +x: Lex.Sep, +ps: Bool, +env: List<&2, T.Arg>, inner: List<&2, Lex.Cmd>, rest: List<&2, Lex.Cmd>, left: Nat, +d: Dirs, fs: List<&2, Frame>, +f: Model.Feed, acc: T.Meaning, +start: List<&2, T.Path>, +home: String) -> Run:
+  match o:
+    case Did{+m, print}:
+      +xs = Meaning.actions(m)
+      +w = first(ws)
+      +n = first(argv)
+      +g = go(argv)
+      step.runs(loops(out(fs, Text.elem(n, ["exit", "return"]) && is_sure(x, String.eq(w, "{")), Bool.not(ps) && Text.elem(w, ["}", "fi"]), turned(negated(ws), after(g, d, home_again(went(xs, []), start), is_strict(ps, ws, is_go(g)), start, home)), print), Bool.not(ps) && String.eq(w, "while") && String.eq(n, "read"), Bool.not(ps) && String.eq(w, "done"), Model.Feed{"", items_of(f), False{}, False{}}),
+        runs_all(ts, ps, f, Meaning.is_unknown(m)), Text.elem(n, ["eval", "iex", "invoke-expression"]), ps, env, inner, rest, left,
+        Model.onto(wider(has_tree(xs, False{}), d, m, ts, f, ps, home), acc), home)
+
+def step.go(i: In, +ws: List<&2, String>, +argv: List<&2, String>, +ts: List<&2, Words.Turn>, x: Lex.Sep, +ps: Bool, +doc: String, env: List<&2, T.Arg>, inner: List<&2, Lex.Cmd>, rest: List<&2, Lex.Cmd>, left: Nat, acc: T.Meaning, start: List<&2, T.Path>, +home: String) -> Run:
+  match i:
+    case In{+d, fs, g}:
+      +f = input(Bool.not(String.is_empty(doc)), doc, g)
+      step.fin(does_all(ts, Did{Model.nothing(), Model.no_feed()}, f, ps, at_of(d), home), ws, argv, ts, x, ps, env, inner, rest, left, d, fs, f, acc, start, home)
+
+def has_files(rs: List<&2, T.Redir>) -> Bool:
+  match rs:
+    case Nil{}:
+      False{}
+    case r <> t:
+      True{}
+
+# argv: of the first turn. A cd goes to the first folder.
+def one_cd(g: Go, ts: List<&2, Words.Turn>) -> List<&2, Words.Turn>:
+  match g ts:
+    case Go.No{} us:
+      us
+    case _ Con{t, r}:
+      [t]
+    case _ us:
+      us
+
+def step.turns(ts: List<&2, Words.Turn>, i: In, x: Lex.Sep, +ps: Bool, doc: String, env: List<&2, T.Arg>, inner: List<&2, Lex.Cmd>, rest: List<&2, Lex.Cmd>, left: Nat, acc: T.Meaning, start: List<&2, T.Path>, home: String) -> Run:
+  match ts:
+    case Nil{}:
+      next(i, rest, left, acc)
+    case Words.Turn{+ws, +rs} <> r:
+      +argv = named(unwrap(ps, ws))
+      step.go(i, ws, argv, one_cd(go(argv), Words.Turn{ws, rs} <> r), x, ps, doc, env, inner, rest, left, acc, start, home)
+
+def step.read(w: Words.Read, i: In, x: Lex.Sep, ps: Bool, doc: String, env: List<&2, T.Arg>, rest: List<&2, Lex.Cmd>, left: Nat, acc: T.Meaning, start: List<&2, T.Path>, home: String) -> Run:
+  match w:
+    case Words.Read{turns, inner, cost}:
+      step.turns(turns, i, x, ps, doc, env, inner, rest, Nat.sub(left, cost), acc, start, home)
+
+def frames_of(i: In) -> List<&2, Frame>:
+  match i:
+    case In{d, fs, f}:
+      fs
+
+def step.in(+i: In, ws: List<&2, String>, rs: List<&2, T.Redir>, x: Lex.Sep, +ps: Bool, doc: String, +env: List<&2, T.Arg>, rest: List<&2, Lex.Cmd>, +left: Nat, acc: T.Meaning, start: List<&2, T.Path>, +home: String) -> Run:
+  step.read(Words.all(ws, rs, left, ps, env, home, item_of(inside(frames_of(i)))), i, x, ps, doc, env, rest, left, acc, start, home)
+
+def step(c: Lex.Cmd, rest: List<&2, Lex.Cmd>, left: Nat, acc: T.Meaning, d: Dirs, fs: List<&2, Frame>, f: Model.Feed, start: List<&2, T.Path>, home: String) -> Run:
+  match c:
+    case Lex.Cmd{+ws, +rs, +x, +ps, takes, doc, env}:
+      +w = first(ws)
+      step.in(in(x, Text.pick.s(ps, "", w), Text.elem(w, ["", "}", "done", "fi", "esac"]) && Bool.not(List.is_empty(&2, String, ws) && has_files(rs)), d, fs, f), ws, rs, x, ps, doc, env, rest, left, acc, start, home)
+
+# steps: how many commands are read at most. A text can call itself without an end.
+def run.go(steps: Nat, r: Run, +start: List<&2, T.Path>, +home: String) -> T.Meaning:
+  match steps r:
+    case _ Run{Nil{}, left, m, d, fs, f}:
+      Model.turn(m)
+    case 0n Run{c <> t, left, m, d, fs, f}:
+      Model.turn(Model.onto(Model.unknown("it runs itself again and again"), m))
+    case 1n+n Run{c <> t, left, m, d, fs, f}:
+      run.go(n, step(c, t, left, m, d, fs, f, start, home), start, home)
+
+def is_ps(sh: T.Shell) -> Bool:
+  match sh:
+    case T.Bash{}:
+      False{}
+    case T.Pwsh{}:
+      True{}
+
+def same(a: Maybe<&2, T.Path>, b: Maybe<&2, T.Path>) -> Bool:
+  match a b:
+    case Some{p} Some{q}:
+      Path.eq(p, q)
+    case _ _:
+      False{}
+
+def only(b: Bool, xs: List<&2, T.Arg>) -> List<&2, T.Arg>:
+  match b:
+    case True{}:
+      xs
+    case False{}:
+      []
+
+# The top of the repository is only known when that is the project: below it there can be
+# another one. asks: the text asks for it
+def places.top(asks: Bool, +c: String, root: String, +home: String) -> List<&2, T.Arg>:
+  match asks:
+    case True{}:
+      only(same(Path.norm(c, home, "."), Path.norm(root, home, ".")), [T.Arg{Lex.top(), c}])
+    case False{}:
+      []
+
+# What the shell can ask for as long as it is in the folder c where it began.
+def places(ps: Bool, cwds: List<&2, String>, root: String, home: String, text: String) -> List<&2, T.Arg>:
+  match cwds:
+    case Con{+c, Nil{}}:
+      only(Bool.not(String.is_empty(c)), List.append(&2, T.Arg, only(Bool.not(ps), [T.Arg{"PWD", c}, T.Arg{"pwd", c}]), places.top(String.contains(text, Lex.top()), c, root, home)))
+    case _:
+      []
+
+# what the text does; cwds: the folders that the shell can be in (known). sure: no cd fails
+def shell(sh: T.Shell, sure: Bool, +cwds: List<&2, String>, root: String, +home: String, +text: String) -> T.Meaning:
+  +ps = is_ps(sh)
+  +size = Nat.add(Nat.mul(String.length(text), 8n), 300000n)
+  run.go(size, Run{Words.read(False{}, ps, places(ps, cwds, root, home, text), home, text), size, Model.nothing(), Dirs{cwds, [], [], [], [], [], sure}, [], Model.no_feed()}, certain(Model.resolve(cwds, home, ".")), home)
